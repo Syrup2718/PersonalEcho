@@ -11,7 +11,7 @@ from personalecho.cogs.assistant import Assistant
 from personalecho.cogs.todo import TodoCog
 from personalecho.services.todos import Todo, Todos
 from personalecho.views.cards import progress_meter
-from personalecho.views.todos import TodoListView
+from personalecho.views.todo.list import TodoListView
 from tests.helpers import assert_card, card_text, card_title
 
 
@@ -84,7 +84,8 @@ class TodoCommandTests(unittest.IsolatedAsyncioTestCase):
     async def test_group_registration_and_access(self):
         group = self.bot.tree.get_command("todo")
         self.assertEqual(
-            {command.name for command in group.commands}, {"add", "list", "done", "remove"}
+            {command.name for command in group.commands},
+            {"add", "list", "done", "remove", "deadline"},
         )
         self.assertEqual(group.to_dict(self.bot.tree)["contexts"], [1])
         self.assertEqual(group.get_command("done").parameters[0].display_name, "id")
@@ -125,7 +126,7 @@ class TodoCommandTests(unittest.IsolatedAsyncioTestCase):
             payload = view.to_components()
             rows = [item for item in payload[0]["components"] if item["type"] == 1]
             self.assertTrue(rows)
-            self.assertTrue(all(len(row["components"]) == 2 for row in rows))
+            self.assertTrue(all(len(row["components"]) == 3 for row in rows))
             self.assertTrue(
                 all(button["type"] == 2 for row in rows for button in row["components"])
             )
@@ -173,7 +174,9 @@ class TodoCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(
             "清單已更新", card_title(self.interaction.followup.send.call_args.kwargs["view"])
         )
-        await updated_buttons[1].callback(self.interaction)
+        await next(
+            button for button in updated_buttons if button.label.startswith("刪除")
+        ).callback(self.interaction)
         self.assertEqual(self.cog.store.list_tasks(), [])
         assert_card(self, self.interaction.edit_original_response.call_args.kwargs["view"])
 
@@ -182,7 +185,9 @@ class TodoCommandTests(unittest.IsolatedAsyncioTestCase):
             self.cog.store.add(f"待辦 {number}")
         view = TodoListView(self.bot, self.cog.store, self.cog.store.list_tasks(), offset=5)
         buttons = [item for item in view.walk_children() if isinstance(item, discord.ui.Button)]
-        await buttons[1].callback(self.interaction)
+        await next(button for button in buttons if button.label.startswith("刪除")).callback(
+            self.interaction
+        )
         updated = self.interaction.edit_original_response.call_args.kwargs["view"]
         self.assertIn("第 1 / 1 頁", card_text(updated))
         updated.stop()

@@ -37,6 +37,7 @@ class PersonalEcho(commands.Bot):
         await self.load_extension("personalecho.cogs.github")
         await self.load_extension("personalecho.cogs.todo")
         await self.load_extension("personalecho.cogs.daily")
+        await self.load_extension("personalecho.cogs.reminders")
         await self.tree.sync()
 
     async def on_ready(self) -> None:

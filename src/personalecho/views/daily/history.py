@@ -10,12 +10,12 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from ..services.daily import DailyEntry
-from ..services.progress_chart import render_history
-from .cards import ACCENT_COLOUR, reply_view
+from ...charts.daily import render_history
+from ...services.daily import DailyEntry
+from ..cards import ACCENT_COLOUR, reply_view
 
 if TYPE_CHECKING:
-    from ..bot import PersonalEcho
+    from ...bot import PersonalEcho
 
 logger = logging.getLogger(__name__)
 NOTES_PER_PAGE = 3

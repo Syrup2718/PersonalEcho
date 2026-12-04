@@ -11,8 +11,8 @@ from personalecho.bot import PersonalEcho
 from personalecho.cogs.github import GitHubSubscriptions
 from personalecho.services.github import GitHub, GitHubError, parse_repo
 from personalecho.services.subscriptions import Subscriptions
-from personalecho.views.github import issue_view
-from personalecho.views.subscriptions import RemoveSubscriptionView
+from personalecho.views.github.cards import issue_view
+from personalecho.views.github.remove import RemoveSubscriptionView
 from tests.helpers import assert_card, card_text, card_title, text_blocks
 
 
@@ -241,7 +241,10 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         pages = [call.kwargs["view"] for call in self.interaction.followup.send.call_args_list[2:]]
         self.assertEqual(len(pages), 5)
         self.assertTrue(
-            all(sum(block.startswith("### ") for block in text_blocks(page)) == 5 for page in pages)
+            all(
+                sum("](https://github.com/" in block for block in text_blocks(page)) == 5
+                for page in pages
+            )
         )
         self.assertIn("11 · [owner/repo10]", card_text(pages[2]))
         self.assertIn(

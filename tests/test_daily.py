@@ -11,8 +11,8 @@ from personalecho.bot import PersonalEcho
 from personalecho.cogs.assistant import Assistant
 from personalecho.cogs.daily import DailyCog
 from personalecho.services.daily import TAIPEI, DailyEntry, DailyTasks
-from personalecho.views.daily import DailyListView
-from personalecho.views.history import DailyHistoryView
+from personalecho.views.daily.history import DailyHistoryView
+from personalecho.views.daily.list import DailyListView
 from tests.helpers import assert_card, card_text, card_title
 
 TODAY = date(2026, 12, 4)
@@ -146,7 +146,7 @@ class DailyCommandTests(unittest.IsolatedAsyncioTestCase):
         group = self.bot.tree.get_command("daily")
         self.assertEqual(
             {command.name for command in group.commands},
-            {"add", "list", "done", "note", "remove", "history", "progress"},
+            {"add", "list", "done", "note", "remove", "history", "progress", "reminder"},
         )
         self.assertEqual(group.to_dict(self.bot.tree)["contexts"], [1])
         self.assertFalse(group.get_command("note").parameters[1].required)

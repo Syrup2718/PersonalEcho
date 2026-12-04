@@ -10,12 +10,13 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from ..charts.daily import render_progress
 from ..services.daily import DailyTasks
-from ..services.progress_chart import render_progress
 from ..views.cards import reply_view
-from ..views.daily import DAILY_PER_PAGE, DailyListView
-from ..views.history import DailyHistoryView
-from ..views.progress import DailyProgressView
+from ..views.daily.history import DailyHistoryView
+from ..views.daily.list import DAILY_PER_PAGE, DailyListView
+from ..views.daily.progress import DailyProgressView
+from ..views.daily.reminder import DailyReminderView
 
 if TYPE_CHECKING:
     from ..bot import PersonalEcho
@@ -35,6 +36,26 @@ class DailyCog(
         if self.store is not None:
             self.store.db.close()
             self.store = None
+
+    @app_commands.command(name="reminder", description="查看或設定每日任務提醒，預設晚上 20:00")
+    @app_commands.describe(time="台灣時間 HH:mm，例如 20:00", enabled="是否啟用每日提醒")
+    async def reminder(
+        self,
+        interaction: discord.Interaction,
+        time: str | None = None,
+        enabled: bool | None = None,
+    ) -> None:
+        await interaction.response.defer(thinking=True)
+        reminders = self.bot.get_cog("RemindersCog")
+        if reminders is None:
+            raise ValueError("提醒功能尚未就緒，稍後再試。")
+        reminders.store.set_daily(time, enabled)
+        view = DailyReminderView(self.bot, reminders.store)
+        try:
+            view.message = await interaction.followup.send(view=view, wait=True)
+        except Exception:
+            view.stop()
+            raise
 
     @app_commands.command(name="add", description="新增一件每天都要做的事")
     @app_commands.describe(text="每日任務內容，最多 200 個字元")

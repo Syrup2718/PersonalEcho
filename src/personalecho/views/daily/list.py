@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from ..services.daily import DailyTask, DailyTasks
-from .cards import ACCENT_COLOUR, progress_meter, reply_view
+from ...services.daily import DailyTask, DailyTasks
+from ..cards import ACCENT_COLOUR, progress_meter, reply_view
 
 if TYPE_CHECKING:
-    from ..bot import PersonalEcho
+    from ...bot import PersonalEcho
 
 logger = logging.getLogger(__name__)
 DAILY_PER_PAGE = 3
@@ -26,6 +26,8 @@ class DailyListView(discord.ui.LayoutView):
         tasks: list[DailyTask],
         day: date,
         offset: int = 0,
+        *,
+        reminder: bool = False,
     ) -> None:
         super().__init__(timeout=180)
         self.bot = bot
@@ -36,10 +38,12 @@ class DailyListView(discord.ui.LayoutView):
         self.closed = False
         self.lock = asyncio.Lock()
         card = discord.ui.Container(
-            discord.ui.TextDisplay("## ☀️ 每日任務"),
+            discord.ui.TextDisplay("## 🌙 每日任務提醒" if reminder else "## ☀️ 每日任務"),
             discord.ui.TextDisplay(
                 f"{day.isoformat()} · 台灣時間\n"
                 f"{progress_meter(sum(task.done for task in tasks), len(tasks))} 已完成"
+                if not reminder
+                else f"{day.isoformat()} · 還有 **{len(tasks)}** 件未完成"
             ),
             discord.ui.Separator(),
             accent_colour=ACCENT_COLOUR,
@@ -62,6 +66,9 @@ class DailyListView(discord.ui.LayoutView):
             check.callback = partial(self.check_task, task_id=task.id, done=not task.done)
             card.add_item(discord.ui.ActionRow(check))
         card.add_item(discord.ui.Separator())
+        reminder_button = discord.ui.Button(label="提醒設定", emoji="🔔")
+        reminder_button.callback = self.open_reminder
+        card.add_item(discord.ui.ActionRow(reminder_button))
         # fmt: off
         card.add_item(discord.ui.TextDisplay(
             "`/daily add`　新增每天要做的事\n"
@@ -86,6 +93,12 @@ class DailyListView(discord.ui.LayoutView):
             )
             return False
         return True
+
+    async def open_reminder(self, interaction: discord.Interaction) -> None:
+        cog = self.bot.get_cog("DailyCog")
+        if cog is None:
+            raise ValueError("功能暫時無法使用，請重新開啟 `/daily reminder`。")
+        await cog.reminder.callback(cog, interaction)
 
     async def check_task(
         self, interaction: discord.Interaction, *, task_id: int, done: bool

@@ -9,12 +9,12 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from ..services.daily import DailyProgress, DailyTasks
-from ..services.progress_chart import render_progress
-from .cards import ACCENT_COLOUR, reply_view
+from ...charts.daily import render_progress
+from ...services.daily import DailyProgress, DailyTasks
+from ..cards import ACCENT_COLOUR, reply_view
 
 if TYPE_CHECKING:
-    from ..bot import PersonalEcho
+    from ...bot import PersonalEcho
 
 logger = logging.getLogger(__name__)
 

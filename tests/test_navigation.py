@@ -10,14 +10,14 @@ import discord
 from PIL import Image
 
 from personalecho.bot import PersonalEcho
+from personalecho.charts.daily import render_history
 from personalecho.cogs.assistant import Assistant
 from personalecho.cogs.daily import DailyCog
 from personalecho.cogs.todo import TodoCog
 from personalecho.services.daily import DailyEntry
-from personalecho.services.progress_chart import render_history
-from personalecho.views.help import HELP_PAGES, HelpView
-from personalecho.views.history import DailyHistoryView
-from personalecho.views.welcome import WelcomeView
+from personalecho.views.assistant.help import HELP_PAGES, HelpView
+from personalecho.views.assistant.welcome import WelcomeView
+from personalecho.views.daily.history import DailyHistoryView
 from tests.helpers import assert_card, card_text
 
 TODAY = date(2026, 12, 4)
@@ -101,7 +101,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
         assert_card(self, view)
         self.assertIn("2026-12-04", card_text(view))
         self.assertNotIn("2026-12-01", card_text(view))
-        with patch("personalecho.views.history.render_history", return_value=b"png"):
+        with patch("personalecho.views.daily.history.render_history", return_value=b"png"):
             next_notes = next(
                 item
                 for item in view.walk_children()
@@ -142,7 +142,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_history_edit_keeps_original_available(self):
         view = DailyHistoryView(self.bot, 1, "閱讀", [DailyEntry("2026-11-30", True, "")], TODAY)
         self.interaction.edit_original_response.side_effect = RuntimeError("offline")
-        with patch("personalecho.views.history.render_history", return_value=b"png"):
+        with patch("personalecho.views.daily.history.render_history", return_value=b"png"):
             with self.assertRaises(RuntimeError):
                 await view.navigate(self.interaction, month=date(2026, 11, 1), offset=0)
         self.assertFalse(view.closed)
@@ -160,9 +160,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
 
 class HistoryChartTests(unittest.TestCase):
     def test_recorded_false_true_and_missing_days_are_distinct(self):
-        with patch(
-            "personalecho.services.progress_chart.render_progress", return_value=b"png"
-        ) as draw:
+        with patch("personalecho.charts.daily.render_progress", return_value=b"png") as draw:
             render_history(
                 {"2024-02-01": True, "2024-02-02": False}, date(2024, 2, 1), date(2024, 2, 29)
             )

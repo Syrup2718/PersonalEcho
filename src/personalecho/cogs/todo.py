@@ -9,7 +9,8 @@ from discord.ext import commands
 
 from ..services.todos import Todos
 from ..views.cards import reply_view
-from ..views.todos import TODOS_PER_PAGE, TodoListView
+from ..views.todo.deadline import DeadlineView
+from ..views.todo.list import TODOS_PER_PAGE, TodoListView
 
 if TYPE_CHECKING:
     from ..bot import PersonalEcho
@@ -29,16 +30,44 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
             self.store = None
 
     @app_commands.command(name="add", description="記下一件要做的事")
-    @app_commands.describe(text="待辦內容，最多 200 個字元")
-    async def add(self, interaction: discord.Interaction, text: str) -> None:
+    @app_commands.describe(text="待辦內容，最多 200 個字元", due="截止日期 YYYY-MM-DD，可留空")
+    async def add(
+        self, interaction: discord.Interaction, text: str, due: str | None = None
+    ) -> None:
         await interaction.response.defer(thinking=True)
-        task = self.store.add(text)
+        task = self.store.add(text, due)
         await interaction.followup.send(
             view=reply_view(
                 "記下來囉！",
-                f"**#{task.id}** · {discord.utils.escape_markdown(task.text)}",
+                f"**#{task.id}** · {discord.utils.escape_markdown(task.text)}"
+                + (f"\n📅 {task.due.isoformat()}" if task.due else ""),
             )
         )
+
+    @app_commands.command(name="deadline", description="開啟截止日設定卡片，也能直接指定日期")
+    @app_commands.rename(task_id="id")
+    @app_commands.describe(task_id="待辦編號", due="截止日期 YYYY-MM-DD；留空開啟設定介面")
+    async def deadline(
+        self,
+        interaction: discord.Interaction,
+        task_id: app_commands.Range[int, 1],
+        due: str | None = None,
+    ) -> None:
+        await interaction.response.defer(thinking=True)
+        if due is not None:
+            self.store.set_due(task_id, due)
+        task = next((task for task in self.store.list_tasks() if task.id == task_id), None)
+        if task is None:
+            await interaction.followup.send(
+                view=reply_view("找不到這件待辦", "用 `/todo list` 看看目前的編號吧！")
+            )
+            return
+        view = DeadlineView(self.bot, self.store, task)
+        try:
+            view.message = await interaction.followup.send(view=view, wait=True)
+        except Exception:
+            view.stop()
+            raise
 
     @app_commands.command(name="list", description="看看待辦清單，也能直接點按鈕完成或刪除")
     async def list_tasks(self, interaction: discord.Interaction) -> None:

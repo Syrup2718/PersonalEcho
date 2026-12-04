@@ -41,6 +41,7 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                             "personalecho.cogs.github",
                             "personalecho.cogs.todo",
                             "personalecho.cogs.daily",
+                            "personalecho.cogs.reminders",
                         },
                     )
                     self.assertIs(bot.tree.get_command("clear").binding, assistant)
@@ -75,6 +76,19 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(reloaded_daily.store.list_tasks(day)[0].done)
                     final_daily_connection = reloaded_daily.store.db
 
+                    reminders = bot.get_cog("RemindersCog")
+                    reminders.store.set_daily("21:30", False)
+                    reminder_connection = reminders.store.db
+                    reminder_polling = reminders.check_reminders.get_task()
+                    await bot.reload_extension("personalecho.cogs.reminders")
+                    self.assertTrue(reminder_polling.done())
+                    with self.assertRaises(sqlite3.ProgrammingError):
+                        reminder_connection.execute("SELECT 1")
+                    reloaded_reminders = bot.get_cog("RemindersCog")
+                    self.assertEqual(reloaded_reminders.store.daily_settings(), ("21:30", False))
+                    final_reminder_connection = reloaded_reminders.store.db
+                    final_reminder_polling = reloaded_reminders.check_reminders.get_task()
+
                     connection = github.subscriptions.db
                     with connection:
                         connection.execute(
@@ -106,6 +120,9 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(final_session.closed)
                 self.assertTrue(final_polling.done())
                 self.assertTrue(startup.done())
+                self.assertTrue(final_reminder_polling.done())
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    final_reminder_connection.execute("SELECT 1")
                 self.assertEqual(dict(bot.extensions), {})
                 self.assertIsNone(bot.tree.get_command("github"))
                 self.assertIsNone(bot.tree.get_command("clear"))

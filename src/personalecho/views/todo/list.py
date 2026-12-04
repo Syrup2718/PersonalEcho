@@ -2,35 +2,65 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import date, datetime
 from functools import partial
 from typing import TYPE_CHECKING
 
 import discord
 
-from ..services.todos import Todo, Todos
-from .cards import ACCENT_COLOUR, progress_meter, reply_view
+from ...services.daily import TAIPEI
+from ...services.todos import Todo, Todos
+from ..cards import ACCENT_COLOUR, progress_meter, reply_view
+from .deadline import DeadlineView
 
 if TYPE_CHECKING:
-    from ..bot import PersonalEcho
+    from ...bot import PersonalEcho
 
 logger = logging.getLogger(__name__)
 TODOS_PER_PAGE = 5
 
 
+def due_label(task: Todo, today: date) -> str:
+    if task.due is None:
+        return ""
+    days = (task.due - today).days
+    status = "截止"
+    if not task.done:
+        if days < 0:
+            status = f"⚠️ 已逾期 {-days} 天"
+        elif days == 0:
+            status = "⏰ 今天到期"
+        elif days == 1:
+            status = "🔔 明天到期"
+    return f"📅 {task.due.isoformat()} · {status}"
+
+
 class TodoListView(discord.ui.LayoutView):
-    def __init__(self, bot: PersonalEcho, store: Todos, tasks: list[Todo], offset: int = 0) -> None:
+    def __init__(
+        self,
+        bot: PersonalEcho,
+        store: Todos,
+        tasks: list[Todo],
+        offset: int = 0,
+        *,
+        reminder: str | None = None,
+        today: date | None = None,
+    ) -> None:
         super().__init__(timeout=180)
         self.bot = bot
         self.store = store
         self.offset = offset
+        self.today = today or datetime.now(TAIPEI).date()
         self.message = None
         self.closed = False
         self.lock = asyncio.Lock()
         pending = sum(not task.done for task in tasks)
         card = discord.ui.Container(
-            discord.ui.TextDisplay("## 📝 待辦清單"),
+            discord.ui.TextDisplay(f"## {reminder or '📝 待辦清單'}"),
             discord.ui.TextDisplay(
                 f"{progress_meter(len(tasks) - pending, len(tasks))} 已完成 · 待辦 **{pending}**"
+                if reminder is None
+                else f"{self.today.isoformat()} · 未完成 **{pending}** 件"
             ),
             discord.ui.Separator(),
             accent_colour=ACCENT_COLOUR,
@@ -48,10 +78,19 @@ class TodoListView(discord.ui.LayoutView):
             remove = discord.ui.Button(
                 label=f"刪除 #{task.id}", style=discord.ButtonStyle.secondary
             )
+            deadline_button = discord.ui.Button(
+                label="截止日",
+                emoji="📅",
+                style=discord.ButtonStyle.secondary,
+            )
+            deadline_button.callback = partial(self.open_deadline, task_id=task.id)
             complete.callback = partial(self.update_task, task_id=task.id, remove=False)
             remove.callback = partial(self.update_task, task_id=task.id, remove=True)
             card.add_item(discord.ui.TextDisplay(label))
-            card.add_item(discord.ui.ActionRow(complete, remove))
+            deadline = due_label(task, self.today)
+            if deadline:
+                card.add_item(discord.ui.TextDisplay(deadline))
+            card.add_item(discord.ui.ActionRow(complete, deadline_button, remove))
         card.add_item(discord.ui.Separator())
         card.add_item(discord.ui.TextDisplay("`/todo add`　再記一件事"))
         card.add_item(
@@ -63,6 +102,18 @@ class TodoListView(discord.ui.LayoutView):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return await self.bot.tree.interaction_check(interaction)
+
+    async def open_deadline(self, interaction: discord.Interaction, *, task_id: int) -> None:
+        task = next((task for task in self.store.list_tasks() if task.id == task_id), None)
+        if task is None:
+            raise ValueError("這件待辦已被刪除，請重新開啟 `/todo list`。")
+        view = DeadlineView(self.bot, self.store, task)
+        try:
+            await interaction.response.send_message(view=view)
+            view.message = await interaction.original_response()
+        except Exception:
+            view.stop()
+            raise
 
     async def update_task(
         self, interaction: discord.Interaction, *, task_id: int, remove: bool

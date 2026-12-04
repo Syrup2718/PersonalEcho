@@ -2,7 +2,7 @@ from datetime import datetime
 
 import discord
 
-from .cards import card_view, repo_link
+from ..cards import card_view, repo_link
 
 SUBSCRIPTIONS_PER_PAGE = 5
 
@@ -14,7 +14,7 @@ def subscriptions_view(repos: list[str], offset: int) -> discord.ui.LayoutView:
         discord.ui.Separator(),
     ]
     for index, repo in enumerate(repos[offset : offset + SUBSCRIPTIONS_PER_PAGE], start=offset + 1):
-        items.append(discord.ui.TextDisplay(f"### {index:02d} · {repo_link(repo)}"))
+        items.append(discord.ui.TextDisplay(f"## {index:02d} · {repo_link(repo)}"))
         items.append(
             discord.ui.ActionRow(
                 discord.ui.Button(label="專案", emoji="📁", url=f"https://github.com/{repo}"),

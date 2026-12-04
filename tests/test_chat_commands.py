@@ -165,7 +165,7 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.clear.callback(self.cog, self.interaction)
         banner.delete.assert_not_awaited()
         reply.delete.assert_awaited_once()
-        self.assertIn("歡迎橫幅", card_text(self.progress.edit.call_args.kwargs["view"]))
+        self.assertIn("已刪除 1 則", card_text(self.progress.edit.call_args.kwargs["view"]))
 
     async def test_startup_deletes_old_banner_then_sends_new_banner(self):
         self.bot.assistant_name = "小藍"

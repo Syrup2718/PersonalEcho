@@ -11,10 +11,10 @@ import discord
 from PIL import Image
 
 from personalecho.bot import PersonalEcho
+from personalecho.charts.daily import render_progress
 from personalecho.cogs.daily import DailyCog
 from personalecho.services.daily import DailyTasks
-from personalecho.services.progress_chart import render_progress
-from personalecho.views.progress import DailyProgressView
+from personalecho.views.daily.progress import DailyProgressView
 from tests.helpers import assert_card, card_text
 
 TODAY = date(2026, 12, 4)
@@ -162,7 +162,7 @@ class ProgressViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await view.interaction_check(self.interaction))
         self.interaction.user.id = 123
         self.assertTrue(await view.interaction_check(self.interaction))
-        with patch("personalecho.views.progress.render_progress", return_value=b"png"):
+        with patch("personalecho.views.daily.progress.render_progress", return_value=b"png"):
             button = next(
                 item
                 for item in view.walk_children()
@@ -188,7 +188,7 @@ class ProgressViewTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_upload_does_not_leave_an_unusable_replacement(self):
         view = DailyProgressView(self.bot, self.cog.store, self.cog.store.progress())
         self.interaction.edit_original_response.side_effect = RuntimeError("offline")
-        with patch("personalecho.views.progress.render_progress", return_value=b"png"):
+        with patch("personalecho.views.daily.progress.render_progress", return_value=b"png"):
             with self.assertRaises(RuntimeError):
                 await view.switch_period(self.interaction, period="month")
         self.assertFalse(view.closed)

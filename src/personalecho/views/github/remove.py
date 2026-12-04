@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from ..services.subscriptions import Subscriptions
-from .cards import ACCENT_COLOUR, reply_view, repo_link
+from ...services.subscriptions import Subscriptions
+from ..cards import ACCENT_COLOUR, reply_view, repo_link
 
 if TYPE_CHECKING:
-    from ..bot import PersonalEcho
+    from ...bot import PersonalEcho
 
 logger = logging.getLogger(__name__)
 

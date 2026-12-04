@@ -10,9 +10,9 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..services.messages import delete_bot_messages
+from ..views.assistant.help import HelpView
+from ..views.assistant.welcome import WELCOME_IMAGE, WelcomeView
 from ..views.cards import reply_view
-from ..views.help import HelpView
-from ..views.welcome import WELCOME_IMAGE, WelcomeView
 
 if TYPE_CHECKING:
     from ..bot import PersonalEcho
@@ -112,7 +112,7 @@ class Assistant(commands.Cog):
             await progress.edit(
                 view=reply_view(
                     "✨ 整理好囉！",
-                    f"✓ 已刪除 {deleted} 則 Bot 訊息。\n歡迎橫幅、你的訊息與資料保留。",
+                    f"✓ 已刪除 {deleted} 則 Bot 訊息。",
                 )
             )
             await progress.delete(delay=10)

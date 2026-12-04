@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .daily import DailyProgress, ProgressDay
+from ..services.daily import DailyProgress, ProgressDay
 
 FONT = Path(__file__).resolve().parents[1] / "assets" / "fonts" / "NotoSansTC.ttf"
 BACKGROUND = "#F4F0FB"

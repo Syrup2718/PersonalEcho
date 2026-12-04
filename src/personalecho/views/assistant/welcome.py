@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .cards import card_view, reply_view
+from ..cards import card_view, reply_view
 
 if TYPE_CHECKING:
-    from ..bot import PersonalEcho
+    from ...bot import PersonalEcho
 
-WELCOME_IMAGE = Path(__file__).parent.parent / "assets" / "welcome.png"
+WELCOME_IMAGE = Path(__file__).resolve().parents[2] / "assets" / "images" / "welcome.png"
 
 
 def welcome_view(

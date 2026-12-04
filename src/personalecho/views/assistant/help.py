@@ -5,10 +5,10 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .cards import ACCENT_COLOUR
+from ..cards import ACCENT_COLOUR
 
 if TYPE_CHECKING:
-    from ..bot import PersonalEcho
+    from ...bot import PersonalEcho
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +22,7 @@ HELP_PAGES = {
     ),
     "todo": ("待辦", "📝",
         "`/todo add`　新增\n"
+        "`/todo deadline`　設定或清除截止日\n"
         "`/todo list`　查看與操作\n"
         "`/todo done`　標記完成\n"
         "`/todo remove`　刪除"
@@ -32,6 +33,7 @@ HELP_PAGES = {
         "`/daily note`　寫下今日備註\n"
         "`/daily history`　歷史月曆與備註\n"
         "`/daily progress`　週月進度圖\n"
+        "`/daily reminder`　設定提醒時間（預設 20:00）\n"
         "`/daily done`　標記今天完成\n"
         "`/daily remove`　停止每日重複"
     ),

@@ -13,8 +13,8 @@ from discord.ext import commands, tasks
 from ..services.github import GitHub
 from ..services.subscriptions import Subscriptions
 from ..views.cards import reply_view, repo_link
-from ..views.github import SUBSCRIPTIONS_PER_PAGE, issue_view, subscriptions_view
-from ..views.subscriptions import RemoveSubscriptionView
+from ..views.github.cards import SUBSCRIPTIONS_PER_PAGE, issue_view, subscriptions_view
+from ..views.github.remove import RemoveSubscriptionView
 
 if TYPE_CHECKING:
     from ..bot import PersonalEcho
