@@ -40,7 +40,7 @@ uv run python -m personalecho
 - `/github remove repo:https://github.com/owner/repo` → 取消訂閱
 - 其他訊息（含附件）→ 收到私訊的提示；目前不解析附件或產生 AI 回答
 
-指令回覆、一般私訊回覆及新 Issue 通知都使用 Embed。其他帳號、其他 Bot、伺服器頻道與群組私訊無法使用。程式不保存或主動記錄私訊內容。按 `Ctrl+C` 關閉；程式必須持續執行，Bot 才會在線。
+指令回覆、一般私訊回覆及新 Issue 通知都使用 Embed；指令使用一般訊息回覆，不顯示「只有你能看見」。訂閱清單每頁顯示 10 個項目，附 Repository 與 Issues 連結、總數與頁碼。其他帳號、其他 Bot、伺服器頻道與群組私訊無法使用。程式不保存或主動記錄私訊內容。按 `Ctrl+C` 關閉；程式必須持續執行，Bot 才會在線。
 
 ## GitHub 訂閱行為
 

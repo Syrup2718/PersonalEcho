@@ -44,38 +44,55 @@ class GitHubCommandTree(app_commands.CommandTree):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.client.owner_id or not isinstance(interaction.channel, discord.DMChannel):
             await interaction.response.send_message(
-                embed=reply_embed("無法使用", "此指令只開放指定使用者在 Bot 私訊中使用。"), ephemeral=True,
+                embed=reply_embed("無法使用", "此指令只開放指定使用者在 Bot 私訊中使用。"),
             )
             return False
         return True
 
     @app_commands.describe(repo="Repository 連結，例如 https://github.com/owner/repo")
     async def add(self, interaction: discord.Interaction, repo: str):
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.response.defer(thinking=True)
         name, added = await self.client.subscriptions.add(repo)
         await interaction.followup.send(embed=reply_embed(
             "訂閱成功" if added else "已經訂閱",
             f"https://github.com/{name}\n只通知訂閱後新建立的 Issue；每 5 分鐘檢查一次。",
-        ), ephemeral=True)
+        ))
 
     async def list_repos(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.response.defer(thinking=True)
         repos = self.client.subscriptions.repos()
         if not repos:
-            await interaction.followup.send(embed=reply_embed("目前沒有訂閱", "使用 /github add 加入 Repository。"), ephemeral=True)
+            embed = reply_embed(
+                "📭 尚未訂閱 Repository",
+                "訂閱後，新建立的 Issue 會自動通知你。\n\n"
+                "**開始訂閱**\n`/github add repo:https://github.com/owner/repo`",
+            )
+            await interaction.followup.send(embed=embed)
+            return
+
         for offset in range(0, len(repos), 10):
-            await interaction.followup.send(embed=reply_embed(
-                f"GitHub 訂閱（共 {len(repos)} 個）",
-                "\n".join(f"https://github.com/{repo}" for repo in repos[offset:offset + 10]),
-            ), ephemeral=True)
+            embed = reply_embed(
+                "📚 GitHub 訂閱清單",
+                f"已訂閱 **{len(repos)}** 個 Repository\n"
+                "新增：`/github add`　取消：`/github remove`",
+            )
+            for index, repo in enumerate(repos[offset:offset + 10], start=offset + 1):
+                url = f"https://github.com/{repo}"
+                embed.add_field(
+                    name=f"{index:02d} · `{repo}`",
+                    value=f"[Repository]({url}) · [Issues]({url}/issues)",
+                    inline=False,
+                )
+            embed.set_footer(text=f"每 5 分鐘檢查 · 僅通知新 Issue · 第 {offset // 10 + 1} / {(len(repos) + 9) // 10} 頁")
+            await interaction.followup.send(embed=embed)
 
     @app_commands.describe(repo="要取消訂閱的 Repository 連結")
     async def remove(self, interaction: discord.Interaction, repo: str):
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.response.defer(thinking=True)
         name, removed = await self.client.subscriptions.remove(repo)
         await interaction.followup.send(embed=reply_embed(
             "已取消訂閱" if removed else "尚未訂閱", f"https://github.com/{name}",
-        ), ephemeral=True)
+        ))
 
     async def on_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
         original = getattr(error, "original", error)
@@ -88,6 +105,6 @@ class GitHubCommandTree(app_commands.CommandTree):
             message = "指令執行失敗，請稍後重試或檢查 Bot 日誌。"
         embed = reply_embed("操作失敗", message)
         if interaction.response.is_done():
-            await interaction.followup.send(embed=embed, ephemeral=True)
+            await interaction.followup.send(embed=embed)
         else:
-            await interaction.response.send_message(embed=embed, ephemeral=True)
+            await interaction.response.send_message(embed=embed)

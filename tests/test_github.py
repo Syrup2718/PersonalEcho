@@ -186,6 +186,32 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         for call in self.interaction.followup.send.call_args_list:
             self.assertIsInstance(call.kwargs["embed"], discord.Embed)
             self.assertLessEqual(len(call.kwargs["embed"].description), 4096)
+            self.assertFalse(call.kwargs.get("ephemeral", False))
+        for call in self.interaction.response.defer.call_args_list:
+            self.assertFalse(call.kwargs.get("ephemeral", False))
+        pages = [call.kwargs["embed"] for call in self.interaction.followup.send.call_args_list[2:]]
+        self.assertEqual([len(page.fields) for page in pages], [10, 10, 5])
+        self.assertEqual(pages[1].fields[0].name, "11 · `owner/repo10`")
+        self.assertIn("https://github.com/owner/repo10/issues", pages[1].fields[0].value)
+        self.assertIn("第 3 / 3 頁", pages[-1].footer.text)
+
+    async def test_empty_list_shows_add_instructions(self):
+        self.bot.subscriptions.repos.return_value = []
+        await self.bot.tree.list_repos(self.interaction)
+        self.interaction.followup.send.assert_awaited_once()
+        embed = self.interaction.followup.send.call_args.kwargs["embed"]
+        self.assertIn("尚未訂閱", embed.title)
+        self.assertIn("/github add repo:", embed.description)
+
+    async def test_list_with_long_repository_names_fits_embed_limits(self):
+        repo = "a" * 39 + "/" + "_" * 100
+        self.bot.subscriptions.repos.return_value = [repo] * 10
+        await self.bot.tree.list_repos(self.interaction)
+        embed = self.interaction.followup.send.call_args.kwargs["embed"]
+        self.assertLessEqual(len(embed), 6000)
+        for field in embed.fields:
+            self.assertLessEqual(len(field.name), 256)
+            self.assertLessEqual(len(field.value), 1024)
 
     async def test_notification_is_embed(self):
         user = Mock(send=AsyncMock())
