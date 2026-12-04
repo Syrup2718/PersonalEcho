@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import discord
 
 from ...services.daily import DailyTask, DailyTasks
+from ...services.messages import CARD_IDS
 from ..cards import ACCENT_COLOUR, progress_meter, reply_view
 
 if TYPE_CHECKING:
@@ -28,8 +29,10 @@ class DailyListView(discord.ui.LayoutView):
         offset: int = 0,
         *,
         reminder: bool = False,
+        permanent: bool = False,
     ) -> None:
-        super().__init__(timeout=180)
+        super().__init__(timeout=None if permanent else 180)
+        self.permanent = permanent
         self.bot = bot
         self.store = store
         self.day = day
@@ -48,6 +51,8 @@ class DailyListView(discord.ui.LayoutView):
             discord.ui.Separator(),
             accent_colour=ACCENT_COLOUR,
         )
+        if not tasks:
+            card.add_item(discord.ui.TextDisplay("還沒有每日任務，用 `/daily add` 開始吧。"))
         for task in tasks[offset : offset + DAILY_PER_PAGE]:
             status = "✅" if task.done else "⬜"
             card.add_item(
@@ -66,6 +71,17 @@ class DailyListView(discord.ui.LayoutView):
             check.callback = partial(self.check_task, task_id=task.id, done=not task.done)
             card.add_item(discord.ui.ActionRow(check))
         card.add_item(discord.ui.Separator())
+        if permanent:
+            card.id = CARD_IDS["daily"]
+            row = discord.ui.ActionRow()
+            for label, page, disabled in (
+                ("上一頁", max(0, offset - DAILY_PER_PAGE), offset == 0),
+                ("下一頁", offset + DAILY_PER_PAGE, offset + DAILY_PER_PAGE >= len(tasks)),
+            ):
+                button = discord.ui.Button(label=label, disabled=disabled)
+                button.callback = partial(self.change_page, offset=page)
+                row.add_item(button)
+            card.add_item(row)
         reminder_button = discord.ui.Button(label="提醒設定", emoji="🔔")
         reminder_button.callback = self.open_reminder
         card.add_item(discord.ui.ActionRow(reminder_button))
@@ -79,7 +95,8 @@ class DailyListView(discord.ui.LayoutView):
         # fmt: on
         card.add_item(
             discord.ui.TextDisplay(
-                f"-# 每天午夜換日 · 第 {offset // DAILY_PER_PAGE + 1} / {(len(tasks) + DAILY_PER_PAGE - 1) // DAILY_PER_PAGE} 頁 · 按鈕 3 分鐘內有效"
+                f"-# 每天午夜換日 · 第 {offset // DAILY_PER_PAGE + 1} / {max(1, (len(tasks) + DAILY_PER_PAGE - 1) // DAILY_PER_PAGE)} 頁 · "
+                + ("常駐清單 · 自動更新" if permanent else "3 分鐘後自動移除")
             )
         )
         self.add_item(card)
@@ -88,11 +105,19 @@ class DailyListView(discord.ui.LayoutView):
         if not await self.bot.tree.interaction_check(interaction):
             return False
         if self.day != self.store.today():
+            if self.permanent:
+                await interaction.response.defer()
+                await self.bot.refresh_dashboard(kind="daily")
+                return False
             await interaction.response.send_message(
                 view=reply_view("新的一天開始囉！", "重新開啟 `/daily list`，再記錄今天的進度吧。")
             )
             return False
         return True
+
+    async def change_page(self, interaction: discord.Interaction, *, offset: int) -> None:
+        await interaction.response.defer()
+        await self.bot.refresh_dashboard(kind="daily", offset=offset)
 
     async def open_reminder(self, interaction: discord.Interaction) -> None:
         cog = self.bot.get_cog("DailyCog")
@@ -111,6 +136,10 @@ class DailyListView(discord.ui.LayoutView):
                 )
                 return
             self.store.set_done(task_id, self.day, done)
+            if self.permanent:
+                await self.bot.refresh_dashboard(kind="daily")
+                return
+            await self.bot.refresh_dashboard()
             tasks = self.store.list_tasks(self.day)
             if tasks:
                 offset = min(self.offset, (len(tasks) - 1) // DAILY_PER_PAGE * DAILY_PER_PAGE)
@@ -127,6 +156,8 @@ class DailyListView(discord.ui.LayoutView):
                 raise
 
     async def on_timeout(self) -> None:
+        if self.permanent:
+            return
         async with self.lock:
             if self.closed:
                 return
@@ -136,7 +167,9 @@ class DailyListView(discord.ui.LayoutView):
                     item.disabled = True
             if self.message is not None:
                 try:
-                    await self.message.edit(view=self)
+                    await self.message.delete()
+                except discord.NotFound:
+                    pass
                 except discord.HTTPException:
                     logger.warning("無法更新逾時的每日任務清單。")
 

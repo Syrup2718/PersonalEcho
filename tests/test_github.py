@@ -339,16 +339,10 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_menu_timeout_removes_controls(self):
         view = RemoveSubscriptionView(self.bot, self.cog.subscriptions, ["owner/repo"])
-        view.message = Mock(edit=AsyncMock())
+        view.message = Mock(edit=AsyncMock(), delete=AsyncMock())
         await view.on_timeout()
         self.assertTrue(view.closed)
-        self.assertFalse(
-            any(
-                isinstance(item, discord.ui.Select)
-                for item in view.message.edit.call_args.kwargs["view"].walk_children()
-            )
-        )
-        self.assertIn("逾時", card_title(view.message.edit.call_args.kwargs["view"]))
+        view.message.delete.assert_awaited_once_with()
         self.cog.subscriptions.remove.assert_not_awaited()
         view.stop()
 

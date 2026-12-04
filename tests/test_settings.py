@@ -45,13 +45,15 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
         self.interaction = SimpleNamespace(
             user=SimpleNamespace(id=123),
             channel=Mock(spec=discord.DMChannel),
-            message=SimpleNamespace(edit=AsyncMock()),
+            message=SimpleNamespace(edit=AsyncMock(), delete=AsyncMock()),
             response=SimpleNamespace(
                 defer=AsyncMock(), send_message=AsyncMock(), send_modal=AsyncMock()
             ),
             followup=SimpleNamespace(send=AsyncMock()),
             edit_original_response=AsyncMock(),
-            original_response=AsyncMock(return_value=SimpleNamespace(edit=AsyncMock())),
+            original_response=AsyncMock(
+                return_value=SimpleNamespace(edit=AsyncMock(), delete=AsyncMock())
+            ),
         )
 
     async def asyncTearDown(self):
@@ -194,6 +196,6 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
                 if isinstance(item, discord.ui.Button)
             )
         )
-        self.interaction.message.edit.assert_awaited_once_with(view=settings)
+        self.interaction.message.delete.assert_awaited_once_with()
         settings.stop()
         listing.stop()

@@ -36,6 +36,7 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
     ) -> None:
         await interaction.response.defer(thinking=True)
         task = self.store.add(text, due)
+        await self.bot.refresh_dashboard()
         await interaction.followup.send(
             view=reply_view(
                 "記下來囉！",
@@ -56,6 +57,7 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
         await interaction.response.defer(thinking=True)
         if due is not None:
             self.store.set_due(task_id, due)
+            await self.bot.refresh_dashboard()
         task = next((task for task in self.store.list_tasks() if task.id == task_id), None)
         if task is None:
             await interaction.followup.send(
@@ -72,6 +74,12 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
     @app_commands.command(name="list", description="看看待辦清單，也能直接點按鈕完成或刪除")
     async def list_tasks(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(thinking=True)
+        if await self.bot.refresh_dashboard(kind="todo"):
+            message = self.bot.get_cog("Assistant").dashboard_messages["todo"]
+            await interaction.followup.send(
+                view=reply_view("📝 待辦清單", f"[回到常駐清單]({message.jump_url})")
+            )
+            return
         tasks = self.store.list_tasks()
         if not tasks:
             await interaction.followup.send(
@@ -97,6 +105,7 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
     ) -> None:
         await interaction.response.defer(thinking=True)
         found = self.store.complete(task_id)
+        await self.bot.refresh_dashboard()
         await interaction.followup.send(
             view=reply_view(
                 "又完成一件事！" if found else "找不到這件待辦",
@@ -112,6 +121,7 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
     ) -> None:
         await interaction.response.defer(thinking=True)
         found = self.store.remove(task_id)
+        await self.bot.refresh_dashboard()
         await interaction.followup.send(
             view=reply_view(
                 "幫你移除囉！" if found else "找不到這件待辦",

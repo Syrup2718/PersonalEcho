@@ -24,13 +24,15 @@ class DailyReminderView(SettingsView):
         toggle.callback = partial(self.apply, enabled=not enabled)
         reset = discord.ui.Button(label="預設 20:00", disabled=at == "20:00")
         reset.callback = partial(self.apply, time="20:00")
+        finish = discord.ui.Button(label="完成", emoji="✓")
+        finish.callback = self.finish
         self.add_item(
             discord.ui.Container(
                 discord.ui.TextDisplay("## 🔔 每日任務提醒"),
                 discord.ui.TextDisplay(f"### {at} · {'啟用中' if enabled else '已暫停'}"),
                 discord.ui.TextDisplay("台灣時間 · 只提醒當天未完成的任務"),
                 discord.ui.Separator(),
-                discord.ui.ActionRow(custom, toggle, reset),
+                discord.ui.ActionRow(custom, toggle, reset, finish),
                 discord.ui.TextDisplay("-# 按鈕 3 分鐘內有效 · `/daily reminder` 重新開啟"),
                 accent_colour=ACCENT_COLOUR,
             )

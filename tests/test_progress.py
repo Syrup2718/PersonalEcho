@@ -126,7 +126,7 @@ class ProgressViewTests(unittest.IsolatedAsyncioTestCase):
         self.interaction = SimpleNamespace(
             user=SimpleNamespace(id=123),
             channel=Mock(spec=discord.DMChannel),
-            message=SimpleNamespace(edit=AsyncMock()),
+            message=SimpleNamespace(edit=AsyncMock(), delete=AsyncMock()),
             response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
             followup=SimpleNamespace(send=AsyncMock()),
             edit_original_response=AsyncMock(),
@@ -182,7 +182,7 @@ class ProgressViewTests(unittest.IsolatedAsyncioTestCase):
                 if isinstance(item, discord.ui.Button)
             )
         )
-        self.interaction.message.edit.assert_awaited_once_with(view=replacement)
+        self.interaction.message.delete.assert_awaited_once_with()
         replacement.stop()
 
     async def test_failed_upload_does_not_leave_an_unusable_replacement(self):

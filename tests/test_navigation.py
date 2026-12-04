@@ -36,12 +36,14 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
         self.interaction = SimpleNamespace(
             user=SimpleNamespace(id=123),
             channel=Mock(spec=discord.DMChannel),
-            message=SimpleNamespace(edit=AsyncMock()),
+            message=SimpleNamespace(edit=AsyncMock(), delete=AsyncMock()),
             response=SimpleNamespace(
                 defer=AsyncMock(), send_message=AsyncMock(), edit_message=AsyncMock()
             ),
             followup=SimpleNamespace(send=AsyncMock()),
-            original_response=AsyncMock(return_value=SimpleNamespace(edit=AsyncMock())),
+            original_response=AsyncMock(
+                return_value=SimpleNamespace(edit=AsyncMock(), delete=AsyncMock())
+            ),
             edit_original_response=AsyncMock(),
         )
 
@@ -91,7 +93,7 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await view.interaction_check(self.interaction))
         await view.on_timeout()
         self.assertTrue(view.select.disabled)
-        self.interaction.message.edit.assert_awaited_once_with(view=view)
+        self.interaction.message.delete.assert_awaited_once_with()
         view.stop()
 
     async def test_history_months_notes_and_attachment_replacement(self):

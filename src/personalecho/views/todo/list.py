@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import discord
 
 from ...services.daily import TAIPEI
+from ...services.messages import CARD_IDS
 from ...services.todos import Todo, Todos
 from ..cards import ACCENT_COLOUR, progress_meter, reply_view
 from .deadline import DeadlineView
@@ -45,8 +46,10 @@ class TodoListView(discord.ui.LayoutView):
         *,
         reminder: str | None = None,
         today: date | None = None,
+        permanent: bool = False,
     ) -> None:
-        super().__init__(timeout=180)
+        super().__init__(timeout=None if permanent else 180)
+        self.permanent = permanent
         self.bot = bot
         self.store = store
         self.offset = offset
@@ -65,6 +68,8 @@ class TodoListView(discord.ui.LayoutView):
             discord.ui.Separator(),
             accent_colour=ACCENT_COLOUR,
         )
+        if not tasks:
+            card.add_item(discord.ui.TextDisplay("還沒有待辦，用 `/todo add` 記下一件事吧。"))
         for task in tasks[offset : offset + TODOS_PER_PAGE]:
             text = discord.utils.escape_markdown(task.text)
             label = (
@@ -92,16 +97,32 @@ class TodoListView(discord.ui.LayoutView):
                 card.add_item(discord.ui.TextDisplay(deadline))
             card.add_item(discord.ui.ActionRow(complete, deadline_button, remove))
         card.add_item(discord.ui.Separator())
+        if permanent:
+            card.id = CARD_IDS["todo"]
+            row = discord.ui.ActionRow()
+            for label, page, disabled in (
+                ("上一頁", max(0, offset - TODOS_PER_PAGE), offset == 0),
+                ("下一頁", offset + TODOS_PER_PAGE, offset + TODOS_PER_PAGE >= len(tasks)),
+            ):
+                button = discord.ui.Button(label=label, disabled=disabled)
+                button.callback = partial(self.change_page, offset=page)
+                row.add_item(button)
+            card.add_item(row)
         card.add_item(discord.ui.TextDisplay("`/todo add`　再記一件事"))
         card.add_item(
             discord.ui.TextDisplay(
-                f"-# 第 {offset // TODOS_PER_PAGE + 1} / {(len(tasks) + TODOS_PER_PAGE - 1) // TODOS_PER_PAGE} 頁 · 按鈕 3 分鐘內有效"
+                f"-# 第 {offset // TODOS_PER_PAGE + 1} / {max(1, (len(tasks) + TODOS_PER_PAGE - 1) // TODOS_PER_PAGE)} 頁 · "
+                + ("常駐清單 · 自動更新" if permanent else "3 分鐘後自動移除")
             )
         )
         self.add_item(card)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return await self.bot.tree.interaction_check(interaction)
+
+    async def change_page(self, interaction: discord.Interaction, *, offset: int) -> None:
+        await interaction.response.defer()
+        await self.bot.refresh_dashboard(kind="todo", offset=offset)
 
     async def open_deadline(self, interaction: discord.Interaction, *, task_id: int) -> None:
         task = next((task for task in self.store.list_tasks() if task.id == task_id), None)
@@ -129,6 +150,10 @@ class TodoListView(discord.ui.LayoutView):
                 self.store.remove(task_id)
             else:
                 self.store.complete(task_id)
+            if self.permanent:
+                await self.bot.refresh_dashboard(kind="todo")
+                return
+            await self.bot.refresh_dashboard()
             tasks = self.store.list_tasks()
             if tasks:
                 offset = min(self.offset, (len(tasks) - 1) // TODOS_PER_PAGE * TODOS_PER_PAGE)
@@ -145,6 +170,8 @@ class TodoListView(discord.ui.LayoutView):
                 raise
 
     async def on_timeout(self) -> None:
+        if self.permanent:
+            return
         async with self.lock:
             if self.closed:
                 return
@@ -154,7 +181,9 @@ class TodoListView(discord.ui.LayoutView):
                     item.disabled = True
             if self.message is not None:
                 try:
-                    await self.message.edit(view=self)
+                    await self.message.delete()
+                except discord.NotFound:
+                    pass
                 except discord.HTTPException:
                     logger.warning("無法更新逾時的待辦清單。")
 

@@ -31,6 +31,8 @@ class DeadlineView(SettingsView):
         clear.callback = partial(self.apply, due=None)
         row.add_item(custom)
         row.add_item(clear)
+        finish = discord.ui.Button(label="完成", emoji="✓")
+        finish.callback = self.finish
         self.add_item(
             discord.ui.Container(
                 discord.ui.TextDisplay("## 📅 待辦截止日"),
@@ -40,6 +42,7 @@ class DeadlineView(SettingsView):
                 discord.ui.TextDisplay(f"### {task.due.isoformat() if task.due else '未設定'}"),
                 discord.ui.Separator(),
                 row,
+                discord.ui.ActionRow(finish),
                 discord.ui.TextDisplay("-# 台灣日期 · 點選立即儲存 · 按鈕 3 分鐘內有效"),
                 accent_colour=ACCENT_COLOUR,
             )
@@ -59,6 +62,7 @@ class DeadlineView(SettingsView):
                 raise ValueError("設定卡片已失效，請重新開啟 `/todo deadline`。")
             if not self.store.set_due(self.task.id, due):
                 raise ValueError("這件待辦已被刪除，請重新開啟 `/todo list`。")
+            await self.bot.refresh_dashboard()
             task = next(task for task in self.store.list_tasks() if task.id == self.task.id)
             view = DeadlineView(self.bot, self.store, task)
             view.message = interaction.message

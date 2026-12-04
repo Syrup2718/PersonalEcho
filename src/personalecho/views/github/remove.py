@@ -86,9 +86,9 @@ class RemoveSubscriptionView(discord.ui.LayoutView):
             self.closed = True
             if self.message is not None:
                 try:
-                    await self.message.edit(
-                        view=reply_view("選單已逾時", "再開一次 `/github remove`，我幫你找！"),
-                    )
+                    await self.message.delete()
+                except discord.NotFound:
+                    pass
                 except discord.HTTPException:
                     logger.warning("無法更新逾時的取消訂閱選單。")
 

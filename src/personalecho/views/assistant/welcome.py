@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import discord
 
+from ...services.messages import CARD_IDS
 from ..cards import card_view, reply_view
 
 if TYPE_CHECKING:
@@ -52,6 +53,7 @@ class WelcomeView(discord.ui.LayoutView):
         self.bot = bot
         base = welcome_view(bot.assistant_name, cleanup_incomplete=cleanup_incomplete)
         card = base.children[0]
+        card.id = CARD_IDS["welcome"]
         base.remove_item(card)
         row = discord.ui.ActionRow()
         for label, emoji, group, name in (

@@ -71,7 +71,7 @@ class TodoCommandTests(unittest.IsolatedAsyncioTestCase):
         self.interaction = SimpleNamespace(
             user=SimpleNamespace(id=123),
             channel=Mock(spec=discord.DMChannel),
-            message=SimpleNamespace(edit=AsyncMock()),
+            message=SimpleNamespace(edit=AsyncMock(), delete=AsyncMock()),
             response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
             followup=SimpleNamespace(send=AsyncMock()),
             edit_original_response=AsyncMock(),
@@ -207,7 +207,7 @@ class TodoCommandTests(unittest.IsolatedAsyncioTestCase):
                 if isinstance(item, discord.ui.Button)
             )
         )
-        assert_card(self, view.message.edit.call_args.kwargs["view"])
+        view.message.delete.assert_awaited_once_with()
         view.stop()
 
     async def test_stale_buttons_do_not_recreate_deleted_tasks(self):

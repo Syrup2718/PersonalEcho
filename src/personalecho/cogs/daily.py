@@ -62,6 +62,7 @@ class DailyCog(
     async def add(self, interaction: discord.Interaction, text: str) -> None:
         await interaction.response.defer(thinking=True)
         task = self.store.add(text)
+        await self.bot.refresh_dashboard()
         await interaction.followup.send(
             view=reply_view(
                 "每天都幫你記著！", f"**#{task.id}** · {discord.utils.escape_markdown(task.text)}"
@@ -71,6 +72,12 @@ class DailyCog(
     @app_commands.command(name="list", description="查看今天的每日任務，直接勾選完成")
     async def list_tasks(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(thinking=True)
+        if await self.bot.refresh_dashboard(kind="daily"):
+            message = self.bot.get_cog("Assistant").dashboard_messages["daily"]
+            await interaction.followup.send(
+                view=reply_view("☀️ 每日任務", f"[回到常駐清單]({message.jump_url})")
+            )
+            return
         day = self.store.today()
         tasks = self.store.list_tasks(day)
         if not tasks:
@@ -94,6 +101,7 @@ class DailyCog(
     ) -> None:
         await interaction.response.defer(thinking=True)
         found = self.store.set_done(task_id, self.store.today(), True)
+        await self.bot.refresh_dashboard()
         await interaction.followup.send(
             view=reply_view(
                 "今天又完成一件事！" if found else "找不到這件每日任務",
@@ -111,6 +119,7 @@ class DailyCog(
     ) -> None:
         await interaction.response.defer(thinking=True)
         found = self.store.set_note(task_id, self.store.today(), text)
+        await self.bot.refresh_dashboard()
         await interaction.followup.send(
             view=reply_view(
                 ("今天的進度記好囉！" if text.strip() else "今天的備註已清除")
@@ -130,6 +139,7 @@ class DailyCog(
     ) -> None:
         await interaction.response.defer(thinking=True)
         found = self.store.remove(task_id)
+        await self.bot.refresh_dashboard()
         await interaction.followup.send(
             view=reply_view(
                 "這件事先不重複囉！" if found else "找不到這件每日任務",

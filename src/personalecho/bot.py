@@ -40,6 +40,20 @@ class PersonalEcho(commands.Bot):
         await self.load_extension("personalecho.cogs.reminders")
         await self.tree.sync()
 
+    async def refresh_dashboard(
+        self, *, kind: str | None = None, offset: int | None = None
+    ) -> bool:
+        assistant = self.get_cog("Assistant")
+        if assistant is None or not assistant.dashboard_messages:
+            return False
+        if kind is not None and kind not in assistant.dashboard_messages:
+            return False
+        try:
+            await assistant.refresh_dashboard(kind=kind, offset=offset)
+        except discord.HTTPException as error:
+            logger.warning("主畫面更新失敗（HTTP %s），稍後重試。", error.status)
+        return True
+
     async def on_ready(self) -> None:
         logger.info("PersonalEcho 已上線：%s（ID: %s）", self.user, self.user.id)
 

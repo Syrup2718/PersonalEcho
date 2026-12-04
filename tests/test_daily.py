@@ -131,7 +131,7 @@ class DailyCommandTests(unittest.IsolatedAsyncioTestCase):
         self.interaction = SimpleNamespace(
             user=SimpleNamespace(id=123),
             channel=Mock(spec=discord.DMChannel),
-            message=SimpleNamespace(edit=AsyncMock()),
+            message=SimpleNamespace(edit=AsyncMock(), delete=AsyncMock()),
             response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
             followup=SimpleNamespace(send=AsyncMock()),
             edit_original_response=AsyncMock(),
@@ -252,7 +252,7 @@ class DailyCommandTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.assertFalse(self.cog.store.list_tasks(TODAY)[0].done)
-        assert_card(self, view.message.edit.call_args.kwargs["view"])
+        view.message.delete.assert_awaited_once_with()
         view.stop()
 
     async def test_long_text_notes_and_history_fit_discord_limits(self):

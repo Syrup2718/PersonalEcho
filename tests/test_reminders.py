@@ -111,13 +111,15 @@ class ReminderTests(unittest.IsolatedAsyncioTestCase):
             await self.bot.add_cog(self.reminders)
         self.clock = patch.object(self.daily.store, "today", return_value=DAY)
         self.clock.start()
-        self.user = SimpleNamespace(send=AsyncMock(return_value=SimpleNamespace(edit=AsyncMock())))
+        self.user = SimpleNamespace(
+            send=AsyncMock(return_value=SimpleNamespace(edit=AsyncMock(), delete=AsyncMock()))
+        )
         self.user_patch = patch.object(self.bot, "get_user", return_value=self.user)
         self.user_patch.start()
         self.interaction = SimpleNamespace(
             user=SimpleNamespace(id=123),
             channel=Mock(spec=discord.DMChannel),
-            message=SimpleNamespace(edit=AsyncMock()),
+            message=SimpleNamespace(edit=AsyncMock(), delete=AsyncMock()),
             response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock()),
             followup=SimpleNamespace(send=AsyncMock()),
             edit_original_response=AsyncMock(),
@@ -164,7 +166,7 @@ class ReminderTests(unittest.IsolatedAsyncioTestCase):
         view = self.user.send.call_args.kwargs["view"]
         self.assertIn(first.text, card_text(view))
         self.assertIn(changed.text, card_text(view))
-        self.assertNotIn(removed.text, card_text(view))
+        self.assertNotIn(f"**#{removed.id}**", card_text(view))
         self.assertNotIn(done.text, card_text(view))
         await self.reminders.remind_todos(self.now(12, 1), due_only=True)
         self.assertEqual(self.user.send.await_count, 1)
@@ -173,7 +175,10 @@ class ReminderTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_page_retries_only_unsent_items(self):
         for i in range(6):
             self.todo.store.add(f"項目{i}")
-        self.user.send.side_effect = [SimpleNamespace(edit=AsyncMock()), RuntimeError("offline")]
+        self.user.send.side_effect = [
+            SimpleNamespace(edit=AsyncMock(), delete=AsyncMock()),
+            RuntimeError("offline"),
+        ]
         with self.assertRaises(RuntimeError):
             await self.reminders.remind_todos(self.now())
         self.assertFalse(self.reminders.store.sent("todo", DAY))
@@ -269,7 +274,10 @@ class ReminderTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_send_does_not_record_delivery_and_other_kinds_still_run(self):
         self.todo.store.add("待辦")
         self.daily.store.add("閱讀")
-        self.user.send.side_effect = [RuntimeError("offline"), SimpleNamespace(edit=AsyncMock())]
+        self.user.send.side_effect = [
+            RuntimeError("offline"),
+            SimpleNamespace(edit=AsyncMock(), delete=AsyncMock()),
+        ]
         clock = Mock()
         clock.now.return_value = self.now(20)
         with patch.dict(self.reminders.check_reminders.coro.__globals__, datetime=clock):

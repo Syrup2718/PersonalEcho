@@ -2,6 +2,7 @@ from datetime import datetime
 
 import discord
 
+from ...services.messages import CARD_IDS
 from ..cards import card_view, repo_link
 
 SUBSCRIPTIONS_PER_PAGE = 5
@@ -57,4 +58,6 @@ def issue_view(
             ),
         ]
     )
-    return card_view(*items)
+    view = card_view(*items)
+    view.children[0].id = CARD_IDS["issue"]
+    return view

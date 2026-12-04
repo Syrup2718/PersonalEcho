@@ -100,7 +100,9 @@ class DailyProgressView(discord.ui.LayoutView):
                     item.disabled = True
             if self.message is not None:
                 try:
-                    await self.message.edit(view=self)
+                    await self.message.delete()
+                except discord.NotFound:
+                    pass
                 except discord.HTTPException:
                     logger.warning("無法更新逾時的每日任務圖表。")
 
