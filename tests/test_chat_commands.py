@@ -130,6 +130,7 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("歡迎橫幅", self.progress.edit.call_args.kwargs["embed"].description)
 
     async def test_startup_deletes_old_banner_then_sends_new_banner(self):
+        self.bot.assistant_name = "小藍"
         old_banner, user_message = message(999), message(123)
         self.channel.history.return_value = history(old_banner, user_message)
         user = SimpleNamespace(create_dm=AsyncMock(return_value=self.channel))
@@ -137,9 +138,13 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         async def send_banner(**kwargs):
             old_banner.delete.assert_awaited_once()
             user_message.delete.assert_not_awaited()
-            self.assertIn("私人小助理", kwargs["embed"].title)
-            self.assertIn("/github add", kwargs["embed"].description)
-            self.assertEqual(kwargs["embed"].image.url, "attachment://welcome.png")
+            self.assertEqual(len(kwargs["embeds"]), 2)
+            self.assertEqual(kwargs["embeds"][0].image.url, "attachment://welcome.png")
+            self.assertIsNone(kwargs["embeds"][0].title)
+            self.assertIn("私人小助理", kwargs["embeds"][1].title)
+            self.assertIn("小藍", kwargs["embeds"][1].title)
+            self.assertIn("/github add", kwargs["embeds"][1].description)
+            self.assertIsNone(kwargs["embeds"][1].image.url)
             self.assertEqual(kwargs["file"].filename, "welcome.png")
             self.assertEqual(kwargs["file"].fp.read(8), b"\x89PNG\r\n\x1a\n")
             return SimpleNamespace(id=2000)
@@ -172,7 +177,7 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         user = SimpleNamespace(create_dm=AsyncMock(return_value=self.channel))
         with patch.object(self.bot, "get_user", return_value=user), self.assertLogs("personalecho.bot", level="WARNING"):
             await self.bot.prepare_chat()
-        self.assertIn("未清除", self.channel.send.call_args.kwargs["embed"].footer.text)
+        self.assertIn("未清除", self.channel.send.call_args.kwargs["embeds"][1].footer.text)
         self.assertEqual(self.bot.welcome_message_id, 2000)
         self.assertTrue(self.bot.chat_ready.is_set())
 

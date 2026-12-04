@@ -15,7 +15,7 @@ def main() -> int:
         logger.error("%s", error)
         return 1
 
-    client = PersonalEcho(config.owner_id, config.github_token)
+    client = PersonalEcho(config.owner_id, config.github_token, assistant_name=config.assistant_name)
     try:
         client.run(config.token, log_handler=None)
     except discord.LoginFailure:

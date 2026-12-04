@@ -18,27 +18,29 @@ logger = logging.getLogger(__name__)
 def get_response(content: str) -> str:
     command = content.strip().lower()
     if command == "!ping":
-        return "連線正常。"
+        return "我在！連線一切正常。"
     if command == "!help":
         return (
-            "**GitHub 訂閱**\n"
-            "`/github add`　新增專案\n"
-            "`/github list`　查看訂閱\n"
-            "`/github remove`　取消訂閱\n\n"
-            "**其他操作**\n"
+            "想做什麼？交給我吧！\n\n"
+            "**追蹤 GitHub**\n"
+            "`/github add`　幫你追蹤專案\n"
+            "`/github list`　看看目前的訂閱\n"
+            "`/github remove`　不追蹤了\n\n"
+            "**整理一下**\n"
             "`/clear`　清除 Bot 訊息（無法復原）\n"
             "`!ping`　檢查連線"
         )
-    return "尚未接入 AI。\n輸入 `!help` 查看可用指令。"
+    return "我在這裡！不過尚未接入 AI，還不能自由聊天。\n輸入 `!help`，看看我能幫什麼忙！"
 
 
 class PersonalEcho(discord.Client):
-    def __init__(self, owner_id: int, github_token: str = ""):
+    def __init__(self, owner_id: int, github_token: str = "", *, assistant_name: str = "PersonalEcho"):
         intents = discord.Intents.none()
         intents.dm_messages = True
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.owner_id = owner_id
         self.github_token = github_token
+        self.assistant_name = assistant_name
         self.tree = GitHubCommandTree(self)
         self.session = None
         self.subscriptions = None
@@ -74,12 +76,13 @@ class PersonalEcho(discord.Client):
                 user = self.get_user(self.owner_id) or await self.fetch_user(self.owner_id)
                 channel = await user.create_dm()
                 deleted, error = await delete_bot_messages(channel, self.user.id, before=discord.utils.utcnow())
-                banner = welcome_embed()
+                banner = welcome_embed(self.assistant_name)
                 if error is not None:
                     logger.warning("啟動清理中止：已刪除 %s 則（HTTP %s）", deleted, error.status)
                     banner.set_footer(text="部分舊訊息未清除，可用 /clear 重試。")
                 with closing(discord.File(WELCOME_IMAGE, filename="welcome.png")) as image:
-                    message = await channel.send(embed=banner, file=image, allowed_mentions=discord.AllowedMentions.none())
+                    header = discord.Embed(colour=banner.colour).set_image(url="attachment://welcome.png")
+                    message = await channel.send(embeds=[header, banner], file=image, allowed_mentions=discord.AllowedMentions.none())
                 self.welcome_message_id = message.id
         except Exception as error:
             logger.error("歡迎橫幅初始化失敗（%s）", type(error).__name__)
@@ -88,7 +91,7 @@ class PersonalEcho(discord.Client):
 
     async def notify_issue(self, repo: str, issue: dict):
         user = self.get_user(self.owner_id) or await self.fetch_user(self.owner_id)
-        await user.send(embed=issue_embed(repo, issue), allowed_mentions=discord.AllowedMentions.none())
+        await user.send(embed=issue_embed(repo, issue, self.assistant_name), allowed_mentions=discord.AllowedMentions.none())
 
     async def close(self):
         if self.startup_task is not None:
@@ -122,7 +125,7 @@ class PersonalEcho(discord.Client):
         try:
             if self.startup_task is not None:
                 await self.chat_ready.wait()
-            await message.channel.send(embed=reply_embed("PersonalEcho", get_response(message.content)))
+            await message.channel.send(embed=reply_embed(self.assistant_name, get_response(message.content)))
         except discord.HTTPException as error:
             # 不記錄訊息內容或完整 HTTP 錯誤，避免私訊進入日誌。
             logger.warning("私訊回覆失敗（HTTP %s，Discord code %s）", error.status, error.code)

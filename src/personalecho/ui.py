@@ -14,19 +14,17 @@ def repo_link(repo: str) -> str:
     return f"[{discord.utils.escape_markdown(repo)}](https://github.com/{repo})"
 
 
-def welcome_embed() -> discord.Embed:
-    embed = reply_embed(
-        "👋 我是你的私人小助理",
-        "追蹤 GitHub Issue，把重要消息送到這裡。\n\n"
-        "`/github add`　新增訂閱\n"
-        "`/github list`　查看訂閱\n"
-        "`!help`　所有指令",
+def welcome_embed(assistant_name: str = "PersonalEcho") -> discord.Embed:
+    return reply_embed(
+        f"👋 嗨，我是{assistant_name}，你的私人小助理！",
+        "GitHub 動態交給我，有新 Issue 就來通知你！\n\n"
+        "`/github add`　開始追蹤\n"
+        "`/github list`　看看訂閱\n"
+        "`!help`　我能幫什麼忙？",
     )
-    embed.set_image(url="attachment://welcome.png")
-    return embed
 
 
-def issue_embed(repo: str, issue: dict) -> discord.Embed:
+def issue_embed(repo: str, issue: dict, assistant_name: str = "PersonalEcho") -> discord.Embed:
     embed = discord.Embed(
         title=issue["title"][:256],
         url=f"https://github.com/{repo}/issues/{int(issue['number'])}",
@@ -35,5 +33,5 @@ def issue_embed(repo: str, issue: dict) -> discord.Embed:
         timestamp=datetime.fromisoformat(issue["created_at"]),
     )
     embed.set_author(name=f"{repo} · #{issue['number']}")
-    embed.set_footer(text=f"新 Issue · {issue['user']['login']}")
+    embed.set_footer(text=f"{assistant_name} 發現新 Issue · {issue['user']['login']}")
     return embed

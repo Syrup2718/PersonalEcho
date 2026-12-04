@@ -33,7 +33,15 @@ uv run python -m personalecho
 
 **每次啟動 Bot 都會自動刪除它在指定使用者私訊中發過的訊息，再送出一張歡迎橫幅。** 包含舊 Issue 通知與舊橫幅，刪除無法還原；你的訊息、訂閱和通知進度會保留。斷線重連不會重做清理。Issue 檢查會等橫幅初始化完成後才開始。
 
-歡迎卡片附有藍紫色小助理橫幅圖，圖片位於 `src/personalecho/assets/welcome.png`，隨訊息上傳至 Discord，無需外部圖片網址；執行 `/clear` 時會與歡迎卡片一起保留。
+歡迎訊息以圖片在上、文字卡片在下排列，兩者放在同一則訊息。藍紫色小助理橫幅圖位於 `src/personalecho/assets/welcome.png`，隨訊息上傳至 Discord，無需外部圖片網址；執行 `/clear` 時圖片與文字會一起保留。
+
+可在 `.env` 設定助理名稱，重新啟動後套用到歡迎橫幅、一般回覆與 Issue 通知：
+
+```dotenv
+ASSISTANT_NAME=小藍
+```
+
+名稱可使用中文，最多 32 個字元，不可換行；未填時使用 `PersonalEcho`。此設定改變訊息中的助理稱呼，不會修改 Discord 帳號本身的名稱。文案採活潑、簡短的口吻，例如「嗨，我是小藍，你的私人小助理！」與「交給我盯著！」。
 
 看到「PersonalEcho 已上線」後，以指定帳號私訊 Bot：
 

@@ -19,9 +19,9 @@ class ConfigTests(unittest.TestCase):
             load_config()
         load_env.assert_called_once_with(Path.cwd() / ".env")
 
-    def load(self, token="test-token", owner_id=str(OWNER_ID)):
+    def load(self, token="test-token", owner_id=str(OWNER_ID), assistant_name=""):
         with patch("personalecho.config.load_dotenv"), patch.dict(
-            "os.environ", {"DISCORD_BOT_TOKEN": token, "DISCORD_OWNER_ID": owner_id}, clear=True
+            "os.environ", {"DISCORD_BOT_TOKEN": token, "DISCORD_OWNER_ID": owner_id, "ASSISTANT_NAME": assistant_name}, clear=True
         ):
             return load_config()
 
@@ -29,6 +29,14 @@ class ConfigTests(unittest.TestCase):
         config = self.load()
         self.assertEqual(config.owner_id, OWNER_ID)
         self.assertNotIn(config.token, repr(config))
+
+    def test_assistant_name(self):
+        self.assertEqual(self.load().assistant_name, "PersonalEcho")
+        self.assertEqual(self.load(assistant_name="  小藍  ").assistant_name, "小藍")
+        self.assertEqual(self.load(assistant_name="小助理🤖").assistant_name, "小助理🤖")
+        for name in ("a" * 33, "小\n藍", "小\t藍", "小\x00藍"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.load(assistant_name=name)
 
     def test_invalid_config(self):
         for token in ("", " ", "your_bot_token_here"):
@@ -55,7 +63,12 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
     async def test_owner_dm_receives_reply(self):
         await self.bot.on_message(self.message)
         self.message.channel.send.assert_awaited_once()
-        self.assertEqual(self.message.channel.send.call_args.kwargs["embed"].description, "連線正常。")
+        self.assertEqual(self.message.channel.send.call_args.kwargs["embed"].description, "我在！連線一切正常。")
+
+    async def test_replies_use_assistant_name(self):
+        self.bot.assistant_name = "小藍"
+        await self.bot.on_message(self.message)
+        self.assertEqual(self.message.channel.send.call_args.kwargs["embed"].title, "小藍")
 
     async def test_other_users_bots_and_guilds_are_ignored(self):
         for author, channel in (
@@ -83,7 +96,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.bot.allowed_mentions.to_dict(), discord.AllowedMentions.none().to_dict())
 
     def test_responses(self):
-        self.assertEqual(get_response("  !PING  "), "連線正常。")
+        self.assertEqual(get_response("  !PING  "), "我在！連線一切正常。")
         self.assertIn("!ping", get_response("!help"))
         for content in ("你好", "", "x" * 4000):
             self.assertIn("尚未接入 AI", get_response(content))

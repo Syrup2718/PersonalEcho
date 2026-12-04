@@ -33,7 +33,7 @@ class RemoveSubscriptionView(discord.ui.View):
         await interaction.response.defer()
         async with self.lock:
             if self.closed:
-                await interaction.followup.send(embed=reply_embed("選單已失效", "重新執行 `/github remove`。"))
+                await interaction.followup.send(embed=reply_embed("選單已失效", "這張選單用過囉，再開一次 `/github remove` 吧！"))
                 return
             index = int(select.values[0])
             if not 0 <= index < len(self.repos):
@@ -42,7 +42,7 @@ class RemoveSubscriptionView(discord.ui.View):
             self.closed = True
             self.stop()
             await interaction.edit_original_response(embed=reply_embed(
-                "已取消訂閱" if removed else "此訂閱已被移除", repo_link(name),
+                "已取消訂閱" if removed else "此訂閱已被移除", f"{repo_link(name)}\n這個專案先不追蹤囉。",
             ), view=None)
 
     async def on_timeout(self):
@@ -53,7 +53,7 @@ class RemoveSubscriptionView(discord.ui.View):
             if self.message is not None:
                 try:
                     await self.message.edit(
-                        embed=reply_embed("選單已逾時", "重新執行 `/github remove`。"), view=None,
+                        embed=reply_embed("選單已逾時", "再開一次 `/github remove`，我幫你找！"), view=None,
                     )
                 except discord.HTTPException:
                     logger.warning("無法更新逾時的取消訂閱選單。")
@@ -88,14 +88,14 @@ class GitHubCommandTree(app_commands.CommandTree):
     async def clear(self, interaction: discord.Interaction):
         await interaction.response.defer(thinking=True)
         if self.clear_lock.locked():
-            await interaction.edit_original_response(embed=reply_embed("正在清理", "請等待目前的清理完成。"))
+            await interaction.edit_original_response(embed=reply_embed("正在清理", "我還在整理，等我一下！"))
             return
 
         async with self.clear_lock:
             original = await interaction.original_response()
             # 使用 Bot 權限更新進度，避免長時間清理超過 interaction token 的有效期。
             progress = interaction.channel.get_partial_message(original.id)
-            await progress.edit(embed=reply_embed("🧹 正在清理", "清除 Bot 歷史訊息中…\n保留你的訊息與訂閱。"))
+            await progress.edit(embed=reply_embed("🧹 我來整理一下", "正在清除舊訊息…\n你的訊息、橫幅和訂閱都會留下。"))
             deleted, error = await delete_bot_messages(
                 interaction.channel, self.client.user.id,
                 before=discord.Object(id=interaction.id), keep_id=self.client.welcome_message_id,
@@ -107,7 +107,7 @@ class GitHubCommandTree(app_commands.CommandTree):
                 ))
                 return
             await progress.edit(embed=reply_embed(
-                "清理完成", f"已刪除 {deleted} 則 Bot 訊息。\n歡迎橫幅、你的訊息與訂閱已保留。",
+                "整理好囉！", f"已刪除 {deleted} 則 Bot 訊息。\n歡迎橫幅、你的訊息與訂閱都留著！",
             ))
             await progress.delete(delay=10)
 
@@ -117,7 +117,7 @@ class GitHubCommandTree(app_commands.CommandTree):
         name, added = await self.client.subscriptions.add(repo)
         await interaction.followup.send(embed=reply_embed(
             "已新增訂閱" if added else "已經訂閱",
-            f"{repo_link(name)}\n每 5 分鐘檢查新 Issue。",
+            f"{repo_link(name)}\n交給我盯著！每 5 分鐘檢查新 Issue。",
         ))
 
     async def list_repos(self, interaction: discord.Interaction):
@@ -126,7 +126,7 @@ class GitHubCommandTree(app_commands.CommandTree):
         if not repos:
             embed = reply_embed(
                 "GitHub · 尚未訂閱",
-                "使用 `/github add` 新增專案。\n連結格式：https://github.com/owner/repo",
+                "想追蹤哪個專案？用 `/github add` 告訴我吧！\n連結格式：https://github.com/owner/repo",
             )
             await interaction.followup.send(embed=embed)
             return
@@ -134,7 +134,7 @@ class GitHubCommandTree(app_commands.CommandTree):
         for offset in range(0, len(repos), 10):
             embed = reply_embed(
                 "📌 GitHub 訂閱",
-                f"共 **{len(repos)}** 個專案\n"
+                f"我正幫你追蹤 **{len(repos)}** 個專案\n"
                 "新增：`/github add`　取消：`/github remove`",
             )
             for index, repo in enumerate(repos[offset:offset + 10], start=offset + 1):
@@ -153,14 +153,14 @@ class GitHubCommandTree(app_commands.CommandTree):
         if repo is None:
             repos = self.client.subscriptions.repos()
             if not repos:
-                await interaction.followup.send(embed=reply_embed("目前沒有訂閱", "使用 `/github add` 新增專案。"))
+                await interaction.followup.send(embed=reply_embed("目前沒有訂閱", "清單還是空的！想追蹤專案就用 `/github add`。"))
                 return
             for offset in range(0, len(repos), 25):
                 view = RemoveSubscriptionView(self.client, repos[offset:offset + 25])
                 try:
                     view.message = await interaction.followup.send(embed=reply_embed(
                         "取消 GitHub 訂閱",
-                        "選取專案後立即取消訂閱。\n"
+                        "哪個專案先不追了？選取後立即取消。\n"
                         f"3 分鐘內有效 · 第 {offset // 25 + 1} / {(len(repos) + 24) // 25} 頁",
                     ), view=view, wait=True)
                 except Exception:
@@ -169,7 +169,8 @@ class GitHubCommandTree(app_commands.CommandTree):
             return
         name, removed = await self.client.subscriptions.remove(repo)
         await interaction.followup.send(embed=reply_embed(
-            "已取消訂閱" if removed else "尚未訂閱", repo_link(name),
+            "已取消訂閱" if removed else "尚未訂閱",
+            f"{repo_link(name)}\n" + ("這個專案先不追蹤囉。" if removed else "這個專案還沒在清單裡喔。"),
         ))
 
     async def on_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
@@ -177,7 +178,7 @@ class GitHubCommandTree(app_commands.CommandTree):
         if isinstance(original, (ValueError, GitHubError)):
             message = str(original)
         elif isinstance(original, (aiohttp.ClientError, TimeoutError)):
-            message = "GitHub 暫時無法連線，稍後重試。"
+            message = "這次沒連上 GitHub，等一下再試試！"
         else:
             logger.error("GitHub 指令失敗（%s）", type(original).__name__)
             message = "稍後重試；持續失敗時請查看 Bot 日誌。"

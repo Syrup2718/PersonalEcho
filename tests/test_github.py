@@ -226,10 +226,12 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             self.assertLessEqual(len(field.value), 1024)
 
     async def test_notification_is_embed(self):
+        self.bot.assistant_name = "小藍"
         user = Mock(send=AsyncMock())
         with patch.object(self.bot, "get_user", return_value=user):
             await self.bot.notify_issue("owner/repo", issue())
         self.assertIsInstance(user.send.call_args.kwargs["embed"], discord.Embed)
+        self.assertIn("小藍", user.send.call_args.kwargs["embed"].footer.text)
 
     async def test_remove_without_repo_sends_paginated_menus(self):
         long_repo = "a" * 39 + "/" + "b" * 100
