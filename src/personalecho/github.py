@@ -8,13 +8,14 @@ from pathlib import Path
 import aiohttp
 
 
-def parse_repo(url: str) -> str:
+def parse_repo(url: str, *, allow_short: bool = False) -> str:
+    prefix = r"(?:https://github\.com/)?" if allow_short else r"https://github\.com/"
     match = re.fullmatch(
-        r"https://github\.com/([A-Za-z0-9-]{1,39})/([A-Za-z0-9_.-]{1,100})/?",
+        prefix + r"([A-Za-z0-9-]{1,39})/([A-Za-z0-9_.-]{1,100})/?",
         url.strip(), re.IGNORECASE,
     )
     if not match or match[2] in (".", ".."):
-        raise ValueError("請提供 Repository 連結，例如 https://github.com/owner/repo。")
+        raise ValueError("請提供有效的 Repository，例如 https://github.com/owner/repo。")
     repo = match[2].removesuffix(".git")
     if not repo or repo in (".", ".."):
         raise ValueError("Repository 名稱無效。")
@@ -102,7 +103,7 @@ class Subscriptions:
             return repo, True
 
     async def remove(self, url: str) -> tuple[str, bool]:
-        repo = parse_repo(url)
+        repo = parse_repo(url, allow_short=True)
         async with self.lock:
             with self.db:
                 result = self.db.execute("DELETE FROM subscriptions WHERE repo = ?", (repo,))

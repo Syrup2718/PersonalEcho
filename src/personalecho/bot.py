@@ -7,7 +7,8 @@ import discord
 from discord.ext import tasks
 
 from .github import GitHub, Subscriptions
-from .github_commands import GitHubCommandTree, issue_embed, reply_embed
+from .github_commands import GitHubCommandTree
+from .ui import issue_embed, reply_embed
 
 logger = logging.getLogger(__name__)
 
@@ -15,10 +16,18 @@ logger = logging.getLogger(__name__)
 def get_response(content: str) -> str:
     command = content.strip().lower()
     if command == "!ping":
-        return "Pong! 🏓"
+        return "連線正常。"
     if command == "!help":
-        return "我是 PersonalEcho。\n!ping：確認連線\n!help：顯示說明\n/github add、list、remove：管理新 Issue 訂閱\n目前尚未接入 AI。"
-    return "已收到你的私訊，目前尚未接入 AI。輸入 !help 查看可用指令。"
+        return (
+            "**GitHub 訂閱**\n"
+            "`/github add`　新增專案\n"
+            "`/github list`　查看訂閱\n"
+            "`/github remove`　取消訂閱\n\n"
+            "**其他操作**\n"
+            "`/clear`　清除 Bot 訊息（無法復原）\n"
+            "`!ping`　檢查連線"
+        )
+    return "尚未接入 AI。\n輸入 `!help` 查看可用指令。"
 
 
 class PersonalEcho(discord.Client):

@@ -55,7 +55,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
     async def test_owner_dm_receives_reply(self):
         await self.bot.on_message(self.message)
         self.message.channel.send.assert_awaited_once()
-        self.assertEqual(self.message.channel.send.call_args.kwargs["embed"].description, "Pong! 🏓")
+        self.assertEqual(self.message.channel.send.call_args.kwargs["embed"].description, "連線正常。")
 
     async def test_other_users_bots_and_guilds_are_ignored(self):
         for author, channel in (
@@ -83,7 +83,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.bot.allowed_mentions.to_dict(), discord.AllowedMentions.none().to_dict())
 
     def test_responses(self):
-        self.assertEqual(get_response("  !PING  "), "Pong! 🏓")
+        self.assertEqual(get_response("  !PING  "), "連線正常。")
         self.assertIn("!ping", get_response("!help"))
         for content in ("你好", "", "x" * 4000):
             self.assertIn("尚未接入 AI", get_response(content))

@@ -9,7 +9,8 @@ import discord
 
 from personalecho.bot import PersonalEcho
 from personalecho.github import GitHub, GitHubError, Subscriptions, parse_repo
-from personalecho.github_commands import issue_embed
+from personalecho.github_commands import RemoveSubscriptionView
+from personalecho.ui import issue_embed
 
 
 def issue(number=1, created=110, **extra):
@@ -28,18 +29,25 @@ async def items(*values):
 class RepoTests(unittest.TestCase):
     def test_parse_repo(self):
         self.assertEqual(parse_repo(" https://github.com/Owner/Repo.git/ "), "owner/repo")
+        self.assertEqual(parse_repo(" Owner/Repo ", allow_short=True), "owner/repo")
+        with self.assertRaises(ValueError):
+            parse_repo("owner/repo")
         for url in ("http://github.com/a/b", "https://github.com.evil/a/b", "https://evil.com/a/b",
                     "https://github.com/a/b/issues", "https://github.com/a/b?x=y", "https://github.com/a/.."):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 parse_repo(url)
+            with self.subTest(short_url=url), self.assertRaises(ValueError):
+                parse_repo(url, allow_short=True)
 
     def test_embed_limits_and_link(self):
         embed = issue_embed("owner/repo", issue(title="x" * 3000, body="x" * 10000))
         self.assertEqual(embed.url, "https://github.com/owner/repo/issues/1")
+        self.assertLessEqual(len(embed.title), 256)
+        self.assertEqual(embed.author.name, "owner/repo · #1")
+        self.assertIn("tester", embed.footer.text)
         self.assertLessEqual(len(embed.description), 4096)
-        self.assertLessEqual(len(embed.fields[1].value), 1024)
         self.assertLessEqual(len(embed), 6000)
-        self.assertIn("沒有內容", issue_embed("owner/repo", issue(body=None)).fields[1].value)
+        self.assertIsNone(issue_embed("owner/repo", issue(body=None)).description)
 
 
 class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
@@ -61,7 +69,7 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
         reopened = Subscriptions(self.path, self.github)
         self.assertEqual(reopened.repos(), ["owner/repo"])
         reopened.db.close()
-        self.assertEqual(await self.store.remove("https://github.com/owner/repo"), ("owner/repo", True))
+        self.assertEqual(await self.store.remove(" Owner/Repo "), ("owner/repo", True))
         self.assertEqual(await self.store.remove("https://github.com/owner/repo"), ("owner/repo", False))
 
     async def test_invalid_repo_does_not_save(self):
@@ -156,6 +164,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             user=SimpleNamespace(id=123), channel=Mock(spec=discord.DMChannel),
             response=SimpleNamespace(defer=AsyncMock(), send_message=AsyncMock(), is_done=Mock(return_value=True)),
             followup=SimpleNamespace(send=AsyncMock()),
+            edit_original_response=AsyncMock(),
         )
 
     async def asyncTearDown(self):
@@ -167,6 +176,7 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({command.name for command in group.commands}, {"add", "list", "remove"})
         payload = group.to_dict(self.bot.tree)
         self.assertEqual(payload["contexts"], [1])
+        self.assertFalse(group.get_command("remove").parameters[0].required)
         self.assertTrue(await self.bot.tree.interaction_check(self.interaction))
         self.interaction.user.id = 456
         self.assertFalse(await self.bot.tree.interaction_check(self.interaction))
@@ -191,8 +201,9 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(call.kwargs.get("ephemeral", False))
         pages = [call.kwargs["embed"] for call in self.interaction.followup.send.call_args_list[2:]]
         self.assertEqual([len(page.fields) for page in pages], [10, 10, 5])
-        self.assertEqual(pages[1].fields[0].name, "11 · `owner/repo10`")
+        self.assertEqual(pages[1].fields[0].name, "11 · owner/repo10")
         self.assertIn("https://github.com/owner/repo10/issues", pages[1].fields[0].value)
+        self.assertIn("\n[查看 Issues]", pages[1].fields[0].value)
         self.assertIn("第 3 / 3 頁", pages[-1].footer.text)
 
     async def test_empty_list_shows_add_instructions(self):
@@ -201,7 +212,8 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.interaction.followup.send.assert_awaited_once()
         embed = self.interaction.followup.send.call_args.kwargs["embed"]
         self.assertIn("尚未訂閱", embed.title)
-        self.assertIn("/github add repo:", embed.description)
+        self.assertIn("/github add", embed.description)
+        self.assertIn("https://github.com/owner/repo", embed.description)
 
     async def test_list_with_long_repository_names_fits_embed_limits(self):
         repo = "a" * 39 + "/" + "_" * 100
@@ -218,3 +230,78 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.bot, "get_user", return_value=user):
             await self.bot.notify_issue("owner/repo", issue())
         self.assertIsInstance(user.send.call_args.kwargs["embed"], discord.Embed)
+
+    async def test_remove_without_repo_sends_paginated_menus(self):
+        long_repo = "a" * 39 + "/" + "b" * 100
+        self.bot.subscriptions.repos.return_value = [long_repo] + [f"owner/repo{n}" for n in range(25)]
+        await self.bot.tree.remove(self.interaction)
+        calls = self.interaction.followup.send.call_args_list
+        self.assertEqual(len(calls), 2)
+        views = [call.kwargs["view"] for call in calls]
+        self.assertEqual([len(view.choose.options) for view in views], [25, 1])
+        self.assertEqual(views[0].choose.options[0].label, "b" * 100)
+        self.assertEqual(views[0].choose.options[0].description, "a" * 39)
+        self.assertIn("第 2 / 2 頁", calls[1].kwargs["embed"].description)
+        for view in views:
+            self.assertEqual(view.timeout, 180)
+            for option in view.choose.options:
+                self.assertLessEqual(len(option.value), 100)
+            view.stop()
+        self.bot.subscriptions.remove.assert_not_awaited()
+
+    async def test_remove_empty_subscriptions_has_no_menu(self):
+        self.bot.subscriptions.repos.return_value = []
+        await self.bot.tree.remove(self.interaction)
+        self.assertNotIn("view", self.interaction.followup.send.call_args.kwargs)
+        self.assertIn("沒有訂閱", self.interaction.followup.send.call_args.kwargs["embed"].title)
+
+    async def test_select_removes_once_and_closes_menu(self):
+        view = RemoveSubscriptionView(self.bot, ["owner/repo"])
+        self.assertTrue(await view.interaction_check(self.interaction))
+        view.choose._values = ["0"]
+        await view.choose.callback(self.interaction)
+        self.bot.subscriptions.remove.assert_awaited_once_with("owner/repo")
+        self.assertTrue(view.is_finished())
+        response = self.interaction.edit_original_response.call_args.kwargs
+        self.assertEqual(response["embed"].title, "已取消訂閱")
+        self.assertIsNone(response["view"])
+        await view.choose.callback(self.interaction)
+        self.assertEqual(self.bot.subscriptions.remove.await_count, 1)
+        self.assertEqual(self.interaction.followup.send.call_args.kwargs["embed"].title, "選單已失效")
+
+    async def test_menu_rejects_other_users(self):
+        view = RemoveSubscriptionView(self.bot, ["owner/repo"])
+        self.interaction.user.id = 456
+        self.assertFalse(await view.interaction_check(self.interaction))
+        self.bot.subscriptions.remove.assert_not_awaited()
+        view.stop()
+
+    async def test_menu_timeout_removes_controls(self):
+        view = RemoveSubscriptionView(self.bot, ["owner/repo"])
+        view.message = Mock(edit=AsyncMock())
+        await view.on_timeout()
+        self.assertTrue(view.closed)
+        self.assertIsNone(view.message.edit.call_args.kwargs["view"])
+        self.assertIn("逾時", view.message.edit.call_args.kwargs["embed"].title)
+        self.bot.subscriptions.remove.assert_not_awaited()
+        view.stop()
+
+    async def test_menu_handles_stale_subscription_and_failed_removal(self):
+        view = RemoveSubscriptionView(self.bot, ["owner/repo"])
+        view.choose._values = ["0"]
+        self.bot.subscriptions.remove.side_effect = RuntimeError("database unavailable")
+        with self.assertRaises(RuntimeError):
+            await view.choose.callback(self.interaction)
+        self.assertFalse(view.closed)
+        self.bot.subscriptions.remove.side_effect = None
+        self.bot.subscriptions.remove.return_value = ("owner/repo", False)
+        await view.choose.callback(self.interaction)
+        self.assertEqual(self.interaction.edit_original_response.call_args.kwargs["embed"].title, "此訂閱已被移除")
+
+    async def test_menu_rejects_invalid_selection(self):
+        view = RemoveSubscriptionView(self.bot, ["owner/repo"])
+        view.choose._values = ["-1"]
+        with self.assertRaises(ValueError):
+            await view.choose.callback(self.interaction)
+        self.bot.subscriptions.remove.assert_not_awaited()
+        view.stop()

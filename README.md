@@ -33,16 +33,21 @@ uv run python -m personalecho
 
 看到「PersonalEcho 已上線」後，以指定帳號私訊 Bot：
 
-- `!ping` → `Pong! 🏓`
+- `!ping` → 連線正常
 - `!help` → 指令說明
 - `/github add repo:https://github.com/owner/repo` → 訂閱新 Issue
 - `/github list` → 查詢訂閱
 - `/github remove repo:https://github.com/owner/repo` → 取消訂閱
+- `/github remove repo:owner/repo` → 使用簡短名稱取消訂閱
+- `/github remove` → 展開下拉選單，點選要取消的訂閱
+- `/clear` → 清除目前私訊中 Bot 發出的歷史訊息，保留你的訊息與訂閱設定
 - 其他訊息（含附件）→ 收到私訊的提示；目前不解析附件或產生 AI 回答
 
-指令回覆、一般私訊回覆及新 Issue 通知都使用 Embed；指令使用一般訊息回覆，不顯示「只有你能看見」。訂閱清單每頁顯示 10 個項目，附 Repository 與 Issues 連結、總數與頁碼。其他帳號、其他 Bot、伺服器頻道與群組私訊無法使用。程式不保存或主動記錄私訊內容。按 `Ctrl+C` 關閉；程式必須持續執行，Bot 才會在線。
+指令回覆、一般私訊回覆及新 Issue 通知都使用 Embed；指令使用一般訊息回覆，不顯示「只有你能看見」。介面以清楚標題、少量圖示與一致配色呈現，提示只保留結果和下一步操作。訂閱清單每頁顯示 10 個項目，附專案與 Issues 連結、總數與頁碼。Issue 通知以標題為主，附專案、編號、作者與最多 800 字元摘要。其他帳號、其他 Bot、伺服器頻道與群組私訊無法使用。程式不保存或主動記錄私訊內容。按 `Ctrl+C` 關閉；程式必須持續執行，Bot 才會在線。
 
 ## GitHub 訂閱行為
+
+`/clear` 會逐則刪除指令執行前 Bot 發出的訊息，包含回覆、Issue 通知與舊選單；執行後的新訊息不受影響。訊息多時需要等待，請保持 Bot 執行。完成提示會在 10 秒後移除。若中途失敗會顯示已刪除數量，可以重新執行繼續清理。清除訊息不會重設訂閱或通知進度，因此舊 Issue 不會重新通知。刪除後無法還原。此功能只限指定使用者在 Bot 私訊中使用。
 
 - 只通知**訂閱後新建立的 Issue**，不通知 PR、舊 Issue 的留言或編輯。訂閱時不補發歷史 Issue。
 - 每 5 分鐘檢查一次。通知包含 Issue 編號、標題、作者、內容摘要與原始連結。
@@ -50,6 +55,7 @@ uv run python -m personalecho
 - GitHub 或 Discord 暫時失敗時，下輪會重試；Bot 關閉期間的新 Issue 也會在恢復後檢查。若 Issue 在檢查前遭刪除或無法存取，無法補發。
 - 已成功記錄的通知不會重發；若程式恰好在送出通知後、寫入紀錄前當機，可能重複一則通知。
 - 多個新 Issue 會逐則發送。取消訂閱後不再檢查，重新訂閱則從當下開始。
+- 取消訂閱選單有效時間為 3 分鐘，選取後立即取消；逾時或重啟 Bot 後請重新執行指令。每個選單最多 25 個項目，超過時會分頁發送；長名稱以 repo 為選項標題、owner 為說明。
 
 可在 `.env` 加入 `GITHUB_TOKEN`（選填），重新啟動後生效：
 
@@ -69,10 +75,12 @@ src/
     config.py    # .env 載入與必填設定驗證
     bot.py       # Discord 事件、私訊權限與回覆邏輯
     github.py    # GitHub API、SQLite 訂閱與通知進度
-    github_commands.py # /github 子指令與 Embed
+    github_commands.py # Slash 指令與取消訂閱選單
+    ui.py        # 共用 Embed 樣式與 Issue 通知
 tests/
   test_bot.py  # 不連線 Discord 的設定與訊息測試
   test_github.py # 訂閱、分頁、去重、錯誤重試與 slash commands
+  test_chat_commands.py # 訊息清理與權限驗證
 data/          # 執行時建立，請勿提交 Git
 .env.example
 pyproject.toml
