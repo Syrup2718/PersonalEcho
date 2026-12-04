@@ -31,6 +31,10 @@ uv run python -m personalecho
 
 如果已有 `.env`，直接編輯，勿覆蓋。系統環境變數優先於 `.env`。Token 或使用者 ID 未設定時會拒絕啟動。請從專案根目錄執行，`.env` 與 `data/` 都相對於目前工作目錄。
 
+**每次啟動 Bot 都會自動刪除它在指定使用者私訊中發過的訊息，再送出一張歡迎橫幅。** 包含舊 Issue 通知與舊橫幅，刪除無法還原；你的訊息、訂閱和通知進度會保留。斷線重連不會重做清理。Issue 檢查會等橫幅初始化完成後才開始。
+
+歡迎卡片附有藍紫色小助理橫幅圖，圖片位於 `src/personalecho/assets/welcome.png`，隨訊息上傳至 Discord，無需外部圖片網址；執行 `/clear` 時會與歡迎卡片一起保留。
+
 看到「PersonalEcho 已上線」後，以指定帳號私訊 Bot：
 
 - `!ping` → 連線正常
@@ -47,7 +51,7 @@ uv run python -m personalecho
 
 ## GitHub 訂閱行為
 
-`/clear` 會逐則刪除指令執行前 Bot 發出的訊息，包含回覆、Issue 通知與舊選單；執行後的新訊息不受影響。訊息多時需要等待，請保持 Bot 執行。完成提示會在 10 秒後移除。若中途失敗會顯示已刪除數量，可以重新執行繼續清理。清除訊息不會重設訂閱或通知進度，因此舊 Issue 不會重新通知。刪除後無法還原。此功能只限指定使用者在 Bot 私訊中使用。
+`/clear` 會逐則刪除指令執行前 Bot 發出的訊息，包含回覆、Issue 通知與舊選單，**保留目前的歡迎橫幅**；執行後的新訊息不受影響。訊息多時需要等待，請保持 Bot 執行。完成提示會在 10 秒後移除。若中途失敗會顯示已刪除數量，可以重新執行繼續清理。清除訊息不會重設訂閱或通知進度，因此舊 Issue 不會重新通知。刪除後無法還原。此功能只限指定使用者在 Bot 私訊中使用。橫幅是一般 Embed，會隨對話捲動；你的舊訊息仍可能位於它之前。
 
 - 只通知**訂閱後新建立的 Issue**，不通知 PR、舊 Issue 的留言或編輯。訂閱時不補發歷史 Issue。
 - 每 5 分鐘檢查一次。通知包含 Issue 編號、標題、作者、內容摘要與原始連結。
@@ -74,9 +78,12 @@ src/
     __main__.py  # 啟動、日誌與登入失敗處理
     config.py    # .env 載入與必填設定驗證
     bot.py       # Discord 事件、私訊權限與回覆邏輯
+    chat.py      # 啟動與 /clear 共用的訊息清理
     github.py    # GitHub API、SQLite 訂閱與通知進度
     github_commands.py # Slash 指令與取消訂閱選單
     ui.py        # 共用 Embed 樣式與 Issue 通知
+    assets/
+      welcome.png # 歡迎橫幅圖片
 tests/
   test_bot.py  # 不連線 Discord 的設定與訊息測試
   test_github.py # 訂閱、分頁、去重、錯誤重試與 slash commands

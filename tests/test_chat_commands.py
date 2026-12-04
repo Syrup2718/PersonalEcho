@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 
@@ -13,8 +13,8 @@ async def history(*messages):
         yield message
 
 
-def message(author_id):
-    return SimpleNamespace(author=SimpleNamespace(id=author_id), delete=AsyncMock())
+def message(author_id, message_id=1):
+    return SimpleNamespace(id=message_id, author=SimpleNamespace(id=author_id), delete=AsyncMock())
 
 
 class ClearTests(unittest.IsolatedAsyncioTestCase):
@@ -119,3 +119,76 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         self.interaction.channel = Mock(spec=discord.TextChannel)
         self.assertFalse(await self.bot.tree.interaction_check(self.interaction))
         self.channel.history.assert_not_called()
+
+    async def test_clear_keeps_welcome_banner(self):
+        banner, reply = message(999, 50), message(999, 60)
+        self.bot.welcome_message_id = banner.id
+        self.channel.history.return_value = history(banner, reply)
+        await self.bot.tree.clear(self.interaction)
+        banner.delete.assert_not_awaited()
+        reply.delete.assert_awaited_once()
+        self.assertIn("歡迎橫幅", self.progress.edit.call_args.kwargs["embed"].description)
+
+    async def test_startup_deletes_old_banner_then_sends_new_banner(self):
+        old_banner, user_message = message(999), message(123)
+        self.channel.history.return_value = history(old_banner, user_message)
+        user = SimpleNamespace(create_dm=AsyncMock(return_value=self.channel))
+
+        async def send_banner(**kwargs):
+            old_banner.delete.assert_awaited_once()
+            user_message.delete.assert_not_awaited()
+            self.assertIn("私人小助理", kwargs["embed"].title)
+            self.assertIn("/github add", kwargs["embed"].description)
+            self.assertEqual(kwargs["embed"].image.url, "attachment://welcome.png")
+            self.assertEqual(kwargs["file"].filename, "welcome.png")
+            self.assertEqual(kwargs["file"].fp.read(8), b"\x89PNG\r\n\x1a\n")
+            return SimpleNamespace(id=2000)
+
+        self.channel.send = AsyncMock(side_effect=send_banner)
+        with patch.object(self.bot, "get_user", return_value=user):
+            await self.bot.prepare_chat()
+        self.assertEqual(self.bot.welcome_message_id, 2000)
+        self.assertTrue(self.bot.chat_ready.is_set())
+        self.assertEqual(self.bot.subscriptions.mock_calls, [])
+
+    async def test_reconnect_does_not_repeat_startup_cleanup(self):
+        user = SimpleNamespace(create_dm=AsyncMock(return_value=self.channel))
+        self.channel.send = AsyncMock(return_value=SimpleNamespace(id=2000))
+        with patch.object(self.bot, "get_user", return_value=user):
+            await self.bot.on_ready()
+            first_task = self.bot.startup_task
+            await self.bot.on_ready()
+            await first_task
+            await self.bot.on_ready()
+        self.assertIs(self.bot.startup_task, first_task)
+        self.channel.send.assert_awaited_once()
+        self.channel.history.assert_called_once()
+
+    async def test_startup_partial_cleanup_shows_warning_and_still_sends_banner(self):
+        failed = message(999)
+        failed.delete.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "denied")
+        self.channel.history.return_value = history(failed)
+        self.channel.send = AsyncMock(return_value=SimpleNamespace(id=2000))
+        user = SimpleNamespace(create_dm=AsyncMock(return_value=self.channel))
+        with patch.object(self.bot, "get_user", return_value=user), self.assertLogs("personalecho.bot", level="WARNING"):
+            await self.bot.prepare_chat()
+        self.assertIn("未清除", self.channel.send.call_args.kwargs["embed"].footer.text)
+        self.assertEqual(self.bot.welcome_message_id, 2000)
+        self.assertTrue(self.bot.chat_ready.is_set())
+
+    async def test_issue_polling_waits_for_banner_initialization(self):
+        ready = asyncio.Event()
+
+        async def wait_ready():
+            ready.set()
+
+        with patch.object(self.bot, "wait_until_ready", side_effect=wait_ready):
+            waiting = asyncio.create_task(self.bot.before_check_issues())
+            try:
+                await asyncio.wait_for(ready.wait(), timeout=1)
+                self.assertFalse(waiting.done())
+                self.bot.chat_ready.set()
+                await asyncio.wait_for(waiting, timeout=1)
+            finally:
+                waiting.cancel()
+                await asyncio.gather(waiting, return_exceptions=True)

@@ -6,6 +6,7 @@ import discord
 from discord import app_commands
 
 from .github import GitHubError
+from .chat import delete_bot_messages
 from .ui import reply_embed, repo_link
 
 logger = logging.getLogger(__name__)
@@ -95,24 +96,18 @@ class GitHubCommandTree(app_commands.CommandTree):
             # 使用 Bot 權限更新進度，避免長時間清理超過 interaction token 的有效期。
             progress = interaction.channel.get_partial_message(original.id)
             await progress.edit(embed=reply_embed("🧹 正在清理", "清除 Bot 歷史訊息中…\n保留你的訊息與訂閱。"))
-            deleted = 0
-            try:
-                async for message in interaction.channel.history(limit=None, before=discord.Object(id=interaction.id)):
-                    if message.author.id != self.client.user.id:
-                        continue
-                    try:
-                        await message.delete()
-                        deleted += 1
-                    except discord.NotFound:
-                        continue
-            except discord.HTTPException as error:
+            deleted, error = await delete_bot_messages(
+                interaction.channel, self.client.user.id,
+                before=discord.Object(id=interaction.id), keep_id=self.client.welcome_message_id,
+            )
+            if error is not None:
                 logger.warning("私訊清理中止（HTTP %s，Discord code %s）", error.status, error.code)
                 await progress.edit(embed=reply_embed(
                     "清理尚未完成", f"已刪除 {deleted} 則 Bot 訊息。\nDiscord 暫時無法繼續，稍後執行 `/clear` 重試。",
                 ))
                 return
             await progress.edit(embed=reply_embed(
-                "清理完成", f"已刪除 {deleted} 則 Bot 訊息。\n你的訊息與訂閱已保留。",
+                "清理完成", f"已刪除 {deleted} 則 Bot 訊息。\n歡迎橫幅、你的訊息與訂閱已保留。",
             ))
             await progress.delete(delay=10)
 
