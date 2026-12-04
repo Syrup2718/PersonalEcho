@@ -150,8 +150,11 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.help.callback(self.cog, self.interaction)
         response = self.interaction.response.send_message.call_args.kwargs
         self.assertEqual(card_title(response["view"]), "小藍")
-        self.assertIn("/github add", card_text(response["view"]))
-        self.assertIn("/clear", card_text(response["view"]))
+        self.assertIn("GitHub", card_text(response["view"]))
+        self.assertIn("每日任務", card_text(response["view"]))
+        self.assertTrue(
+            any(isinstance(item, discord.ui.Select) for item in response["view"].walk_children())
+        )
         self.assertNotIn("!help", card_text(response["view"]))
         self.assertFalse(response.get("ephemeral", False))
 
@@ -185,8 +188,10 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(children[0]["items"][0]["media"]["url"], "attachment://welcome.png")
             self.assertTrue(children[2]["content"].startswith("## "))
             self.assertIn("小藍", children[2]["content"])
-            self.assertIn("/github add", children[-1]["content"])
-            self.assertIn("/help", children[-1]["content"])
+            self.assertIn("/github add", card_text(kwargs["view"]))
+            self.assertIn("/help", card_text(kwargs["view"]))
+            self.assertEqual(children[-1]["type"], 1)
+            self.assertEqual(len(children[-1]["components"]), 4)
             self.assertEqual(kwargs["file"].filename, "welcome.png")
             self.assertEqual(kwargs["file"].fp.read(8), b"\x89PNG\r\n\x1a\n")
             return SimpleNamespace(id=2000)
@@ -225,7 +230,7 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         ):
             await self.cog.prepare_chat()
         children = self.channel.send.call_args.kwargs["view"].to_components()[0]["components"]
-        self.assertIn("未清除", children[-1]["content"])
+        self.assertTrue(any("未清除" in item.get("content", "") for item in children))
         self.assertEqual(self.cog.welcome_message_id, 2000)
         self.assertTrue(self.bot.chat_ready.is_set())
 

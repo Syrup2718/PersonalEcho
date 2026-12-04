@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from ..services.daily import DailyEntry, DailyTask, DailyTasks
-from .cards import card_view, reply_view
+from ..services.daily import DailyTask, DailyTasks
+from .cards import ACCENT_COLOUR, progress_meter, reply_view
 
 if TYPE_CHECKING:
     from ..bot import PersonalEcho
@@ -38,10 +38,11 @@ class DailyListView(discord.ui.LayoutView):
         card = discord.ui.Container(
             discord.ui.TextDisplay("## ☀️ 每日任務"),
             discord.ui.TextDisplay(
-                f"{day.isoformat()} · 台灣時間 · 已完成 **{sum(task.done for task in tasks)} / {len(tasks)}**"
+                f"{day.isoformat()} · 台灣時間\n"
+                f"{progress_meter(sum(task.done for task in tasks), len(tasks))} 已完成"
             ),
             discord.ui.Separator(),
-            accent_colour=discord.Colour.blurple(),
+            accent_colour=ACCENT_COLOUR,
         )
         for task in tasks[offset : offset + DAILY_PER_PAGE]:
             status = "✅" if task.done else "⬜"
@@ -56,7 +57,7 @@ class DailyListView(discord.ui.LayoutView):
                 )
             check = discord.ui.Button(
                 label=f"取消勾選 #{task.id}" if task.done else f"完成 #{task.id}",
-                style=discord.ButtonStyle.secondary if task.done else discord.ButtonStyle.success,
+                style=discord.ButtonStyle.secondary if task.done else discord.ButtonStyle.primary,
             )
             check.callback = partial(self.check_task, task_id=task.id, done=not task.done)
             card.add_item(discord.ui.ActionRow(check))
@@ -130,24 +131,3 @@ class DailyListView(discord.ui.LayoutView):
         self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item
     ) -> None:
         await self.bot.tree.on_error(interaction, error)
-
-
-def history_view(
-    task_id: int, text: str, entries: list[DailyEntry], offset: int
-) -> discord.ui.LayoutView:
-    items = [
-        discord.ui.TextDisplay("## 📒 每日任務紀錄"),
-        discord.ui.TextDisplay(f"**#{task_id}** · {discord.utils.escape_markdown(text)}"),
-        discord.ui.Separator(),
-    ]
-    for entry in entries[offset : offset + DAILY_PER_PAGE]:
-        status = "✅ 已完成" if entry.done else "⬜ 未完成"
-        items.append(discord.ui.TextDisplay(f"### {entry.day} · {status}"))
-        if entry.note:
-            items.append(discord.ui.TextDisplay(discord.utils.escape_markdown(entry.note)))
-    items.append(
-        discord.ui.TextDisplay(
-            f"-# 台灣時間 · 僅列有操作的日期 · 第 {offset // DAILY_PER_PAGE + 1} / {(len(entries) + DAILY_PER_PAGE - 1) // DAILY_PER_PAGE} 頁"
-        )
-    )
-    return card_view(*items)

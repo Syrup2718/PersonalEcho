@@ -56,7 +56,10 @@ class RepoTests(unittest.IsolatedAsyncioTestCase):
         view = issue_view("owner/repo", issue(title="x" * 3000, body="x" * 10000))
         assert_card(self, view)
         text = card_text(view)
-        self.assertIn("https://github.com/owner/repo/issues/1", text)
+        self.assertIn(
+            "https://github.com/owner/repo/issues/1",
+            [item.url for item in view.walk_children() if isinstance(item, discord.ui.Button)],
+        )
         self.assertIn("owner/repo · #1", text)
         self.assertIn("tester", text)
         self.assertNotIn("Description", card_text(issue_view("owner/repo", issue(body=None))))
@@ -241,7 +244,10 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
             all(sum(block.startswith("### ") for block in text_blocks(page)) == 5 for page in pages)
         )
         self.assertIn("11 · [owner/repo10]", card_text(pages[2]))
-        self.assertIn("https://github.com/owner/repo10/issues", card_text(pages[2]))
+        self.assertIn(
+            "https://github.com/owner/repo10/issues",
+            [item.url for item in pages[2].walk_children() if isinstance(item, discord.ui.Button)],
+        )
         self.assertIn("第 5 / 5 頁", card_text(pages[-1]))
 
     async def test_empty_list_shows_add_instructions(self):

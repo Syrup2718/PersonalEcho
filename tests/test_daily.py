@@ -11,7 +11,8 @@ from personalecho.bot import PersonalEcho
 from personalecho.cogs.assistant import Assistant
 from personalecho.cogs.daily import DailyCog
 from personalecho.services.daily import TAIPEI, DailyEntry, DailyTasks
-from personalecho.views.daily import DailyListView, history_view
+from personalecho.views.daily import DailyListView
+from personalecho.views.history import DailyHistoryView
 from tests.helpers import assert_card, card_text, card_title
 
 TODAY = date(2026, 12, 4)
@@ -261,7 +262,9 @@ class DailyCommandTests(unittest.IsolatedAsyncioTestCase):
         view = DailyListView(self.bot, self.cog.store, self.cog.store.list_tasks(TODAY), TODAY)
         assert_card(self, view)
         text, entries = self.cog.store.history(task.id)
-        assert_card(self, history_view(task.id, text, entries * 3, 0))
+        history = DailyHistoryView(self.bot, task.id, text, entries * 3, TODAY)
+        assert_card(self, history)
+        history.stop()
         view.stop()
 
     async def test_clear_preserves_daily_records(self):

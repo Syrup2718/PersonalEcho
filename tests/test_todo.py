@@ -10,11 +10,20 @@ from personalecho.bot import PersonalEcho
 from personalecho.cogs.assistant import Assistant
 from personalecho.cogs.todo import TodoCog
 from personalecho.services.todos import Todo, Todos
+from personalecho.views.cards import progress_meter
 from personalecho.views.todos import TodoListView
 from tests.helpers import assert_card, card_text, card_title
 
 
 class TodoStoreTests(unittest.TestCase):
+    def test_progress_meter_handles_empty_partial_and_complete(self):
+        for done, total, filled in ((0, 0, 0), (0, 4, 0), (1, 4, 2), (4, 4, 10)):
+            with self.subTest(done=done, total=total):
+                meter = progress_meter(done, total)
+                self.assertEqual(meter.count("▰"), filled)
+                self.assertEqual(meter.count("▱"), 10 - filled)
+                self.assertIn(f"{done} / {total}", meter)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name) / "todos.sqlite3"

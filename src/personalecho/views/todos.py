@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import discord
 
 from ..services.todos import Todo, Todos
-from .cards import reply_view
+from .cards import ACCENT_COLOUR, progress_meter, reply_view
 
 if TYPE_CHECKING:
     from ..bot import PersonalEcho
@@ -29,9 +29,11 @@ class TodoListView(discord.ui.LayoutView):
         pending = sum(not task.done for task in tasks)
         card = discord.ui.Container(
             discord.ui.TextDisplay("## 📝 待辦清單"),
-            discord.ui.TextDisplay(f"還有 **{pending}** 件事，慢慢來，我幫你記著！"),
+            discord.ui.TextDisplay(
+                f"{progress_meter(len(tasks) - pending, len(tasks))} 已完成 · 待辦 **{pending}**"
+            ),
             discord.ui.Separator(),
-            accent_colour=discord.Colour.blurple(),
+            accent_colour=ACCENT_COLOUR,
         )
         for task in tasks[offset : offset + TODOS_PER_PAGE]:
             text = discord.utils.escape_markdown(task.text)
@@ -40,7 +42,7 @@ class TodoListView(discord.ui.LayoutView):
             )
             complete = discord.ui.Button(
                 label=f"完成 #{task.id}",
-                style=discord.ButtonStyle.success,
+                style=discord.ButtonStyle.primary,
                 disabled=task.done,
             )
             remove = discord.ui.Button(

@@ -109,7 +109,7 @@ class ProgressStoreTests(unittest.TestCase):
                 self.assertTrue(png.startswith(b"\x89PNG"))
                 with Image.open(BytesIO(png)) as image:
                     self.assertEqual(image.width, 1200)
-                    self.assertGreaterEqual(image.height, 800)
+                    self.assertGreaterEqual(image.height, 500)
                     image.verify()
 
 

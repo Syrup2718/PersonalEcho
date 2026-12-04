@@ -13,7 +13,8 @@ from discord.ext import commands
 from ..services.daily import DailyTasks
 from ..services.progress_chart import render_progress
 from ..views.cards import reply_view
-from ..views.daily import DAILY_PER_PAGE, DailyListView, history_view
+from ..views.daily import DAILY_PER_PAGE, DailyListView
+from ..views.history import DailyHistoryView
 from ..views.progress import DailyProgressView
 
 if TYPE_CHECKING:
@@ -157,8 +158,15 @@ class DailyCog(
                     "還沒有進度紀錄", f"**#{task_id}** · {discord.utils.escape_markdown(text)}"
                 )
             )
-        for offset in range(0, len(entries), DAILY_PER_PAGE):
-            await interaction.followup.send(view=history_view(task_id, text, entries, offset))
+            return
+        view = DailyHistoryView(self.bot, task_id, text, entries, self.store.today())
+        try:
+            png = await view.image()
+            with closing(discord.File(BytesIO(png), filename="daily-history.png")) as image:
+                view.message = await interaction.followup.send(view=view, file=image, wait=True)
+        except Exception:
+            view.stop()
+            raise
 
 
 async def setup(bot: PersonalEcho) -> None:

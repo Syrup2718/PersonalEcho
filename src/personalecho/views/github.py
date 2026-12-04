@@ -14,10 +14,13 @@ def subscriptions_view(repos: list[str], offset: int) -> discord.ui.LayoutView:
         discord.ui.Separator(),
     ]
     for index, repo in enumerate(repos[offset : offset + SUBSCRIPTIONS_PER_PAGE], start=offset + 1):
+        items.append(discord.ui.TextDisplay(f"### {index:02d} · {repo_link(repo)}"))
         items.append(
-            discord.ui.TextDisplay(
-                f"### {index:02d} · {repo_link(repo)}\n"
-                f"[查看 Issues](https://github.com/{repo}/issues)"
+            discord.ui.ActionRow(
+                discord.ui.Button(label="專案", emoji="📁", url=f"https://github.com/{repo}"),
+                discord.ui.Button(
+                    label="Issues", emoji="🔎", url=f"https://github.com/{repo}/issues"
+                ),
             )
         )
     items.extend(
@@ -47,11 +50,11 @@ def issue_view(
     items.extend(
         [
             discord.ui.Separator(),
-            discord.ui.TextDisplay(f"[查看 Issue]({url})"),
+            discord.ui.ActionRow(discord.ui.Button(label="查看 Issue", emoji="🔎", url=url)),
             discord.ui.TextDisplay(
                 f"-# {discord.utils.escape_markdown(assistant_name)} 發現新 Issue · "
                 f"{discord.utils.escape_markdown(issue['user']['login'])} · <t:{created}:R>"
             ),
         ]
     )
-    return card_view(*items, colour=discord.Colour.green())
+    return card_view(*items)

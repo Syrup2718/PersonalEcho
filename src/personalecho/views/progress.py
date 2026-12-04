@@ -11,7 +11,7 @@ import discord
 
 from ..services.daily import DailyProgress, DailyTasks
 from ..services.progress_chart import render_progress
-from .cards import reply_view
+from .cards import ACCENT_COLOUR, reply_view
 
 if TYPE_CHECKING:
     from ..bot import PersonalEcho
@@ -33,7 +33,9 @@ class DailyProgressView(discord.ui.LayoutView):
             else "還沒有統計資料，用 `/daily add` 開始記錄吧！"
         )
         card = discord.ui.Container(
-            discord.ui.TextDisplay("## 📊 每日任務進度"),
+            discord.ui.TextDisplay(
+                f"## 📊 每日任務 · {'本週' if report.period == 'week' else '本月'}"
+            ),
             discord.ui.TextDisplay(summary),
             discord.ui.MediaGallery(
                 discord.MediaGalleryItem(
@@ -44,7 +46,7 @@ class DailyProgressView(discord.ui.LayoutView):
                     ),
                 )
             ),
-            accent_colour=discord.Colour.blurple(),
+            accent_colour=ACCENT_COLOUR,
         )
         row = discord.ui.ActionRow()
         for period, name in (("week", "本週"), ("month", "本月")):

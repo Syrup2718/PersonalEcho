@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import discord
 
 from ..services.subscriptions import Subscriptions
-from .cards import reply_view, repo_link
+from .cards import ACCENT_COLOUR, reply_view, repo_link
 
 if TYPE_CHECKING:
     from ..bot import PersonalEcho
@@ -51,7 +51,7 @@ class RemoveSubscriptionView(discord.ui.LayoutView):
                 discord.ui.Separator(),
                 discord.ui.ActionRow(self.select),
                 discord.ui.TextDisplay(f"-# 3 分鐘內有效 · 第 {page} / {pages} 頁"),
-                accent_colour=discord.Colour.blurple(),
+                accent_colour=ACCENT_COLOUR,
             )
         )
 
