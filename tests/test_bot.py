@@ -1,18 +1,26 @@
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 
-from personal_echo.bot import PersonalEcho, get_response
-from personal_echo.config import load_config
+from personalecho.bot import PersonalEcho, get_response
+from personalecho.config import load_config
 
 OWNER_ID = 123456789012345678
 
 
 class ConfigTests(unittest.TestCase):
+    def test_env_path_uses_working_directory(self):
+        with patch("personalecho.config.load_dotenv") as load_env, patch.dict(
+            "os.environ", {"DISCORD_BOT_TOKEN": "test-token", "DISCORD_OWNER_ID": str(OWNER_ID)}, clear=True
+        ):
+            load_config()
+        load_env.assert_called_once_with(Path.cwd() / ".env")
+
     def load(self, token="test-token", owner_id=str(OWNER_ID)):
-        with patch("personal_echo.config.load_dotenv"), patch.dict(
+        with patch("personalecho.config.load_dotenv"), patch.dict(
             "os.environ", {"DISCORD_BOT_TOKEN": token, "DISCORD_OWNER_ID": owner_id}, clear=True
         ):
             return load_config()
@@ -46,7 +54,8 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_owner_dm_receives_reply(self):
         await self.bot.on_message(self.message)
-        self.message.channel.send.assert_awaited_once_with("Pong! 🏓")
+        self.message.channel.send.assert_awaited_once()
+        self.assertEqual(self.message.channel.send.call_args.kwargs["embed"].description, "Pong! 🏓")
 
     async def test_other_users_bots_and_guilds_are_ignored(self):
         for author, channel in (
@@ -65,7 +74,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.message.channel.send.side_effect = discord.HTTPException(
             SimpleNamespace(status=403, reason="Forbidden"), {"code": 50007, "message": "blocked"}
         )
-        with self.assertLogs("personal_echo.bot", level="WARNING") as logs:
+        with self.assertLogs("personalecho.bot", level="WARNING") as logs:
             await self.bot.on_message(self.message)
         self.assertNotIn(self.message.content, " ".join(logs.output))
 

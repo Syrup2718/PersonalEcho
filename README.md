@@ -1,6 +1,6 @@
 # PersonalEcho
 
-以 Discord 私訊作為入口的 Python 個人助理。目前提供 Bot 連線、指定使用者限制、基本指令與錯誤處理，尚未串接 AI 或資料庫。
+以 Discord 私訊作為入口的 Python 個人助理。提供指定使用者限制、基本指令、GitHub 新 Issue 訂閱與 Embed 通知，尚未串接 AI。
 
 ## 環境
 
@@ -12,7 +12,7 @@
 
 1. 前往 [Discord Developer Portal](https://discord.com/developers/applications)，建立 Application。
 2. 在 **Bot** 頁面取得 Bot Token（必要時使用 Reset Token）。Token 只放在本機 `.env`，不要傳到聊天或提交 Git。
-3. 在 **Installation** 啟用 **Guild Install**，設定 `bot` scope，將 Bot 加到你管理的私人測試伺服器。不需要 Administrator 權限；本版不處理伺服器訊息，也不需要 slash command 註冊。
+3. 在 **Installation** 啟用 **Guild Install**，設定 `bot`、`applications.commands` scopes，透過安裝連結將 Bot 加到你管理的私人測試伺服器。不需要 Administrator 權限；Bot 啟動時會自動同步全域 slash commands。已安裝過的 Bot 如果看不到指令，請用含上述 scopes 的連結重新授權，並稍候或重開 Discord。
 4. 在 Discord「使用者設定 → 進階」開啟開發者模式，右鍵自己的帳號，複製使用者 ID。
 5. 從共同伺服器的成員列表開啟 Bot 個人檔案，開始私訊；若無法私訊，確認伺服器的私訊隱私設定。
 
@@ -26,32 +26,60 @@
 Copy-Item .env.example .env
 # 編輯 .env，填入 DISCORD_BOT_TOKEN 和 DISCORD_OWNER_ID
 uv sync --locked
-uv run python -m personal_echo
+uv run python -m personalecho
 ```
 
-如果已有 `.env`，直接編輯，勿覆蓋。系統環境變數優先於 `.env`。Token 或使用者 ID 未設定時會拒絕啟動。
+如果已有 `.env`，直接編輯，勿覆蓋。系統環境變數優先於 `.env`。Token 或使用者 ID 未設定時會拒絕啟動。請從專案根目錄執行，`.env` 與 `data/` 都相對於目前工作目錄。
 
 看到「PersonalEcho 已上線」後，以指定帳號私訊 Bot：
 
 - `!ping` → `Pong! 🏓`
 - `!help` → 指令說明
+- `/github add repo:https://github.com/owner/repo` → 訂閱新 Issue
+- `/github list` → 查詢訂閱
+- `/github remove repo:https://github.com/owner/repo` → 取消訂閱
 - 其他訊息（含附件）→ 收到私訊的提示；目前不解析附件或產生 AI 回答
 
-其他帳號、其他 Bot、伺服器頻道與群組私訊會被忽略。程式不保存或主動記錄私訊內容。按 `Ctrl+C` 關閉；程式必須持續執行，Bot 才會在線。
+指令回覆、一般私訊回覆及新 Issue 通知都使用 Embed。其他帳號、其他 Bot、伺服器頻道與群組私訊無法使用。程式不保存或主動記錄私訊內容。按 `Ctrl+C` 關閉；程式必須持續執行，Bot 才會在線。
+
+## GitHub 訂閱行為
+
+- 只通知**訂閱後新建立的 Issue**，不通知 PR、舊 Issue 的留言或編輯。訂閱時不補發歷史 Issue。
+- 每 5 分鐘檢查一次。通知包含 Issue 編號、標題、作者、內容摘要與原始連結。
+- 訂閱與傳送進度保存在 `data/subscriptions.sqlite3`，重啟後保留；此資料屬於目前設定的個人助理使用者，請保留備份，勿與他人共用。`data/` 已加入 Git 忽略。
+- GitHub 或 Discord 暫時失敗時，下輪會重試；Bot 關閉期間的新 Issue 也會在恢復後檢查。若 Issue 在檢查前遭刪除或無法存取，無法補發。
+- 已成功記錄的通知不會重發；若程式恰好在送出通知後、寫入紀錄前當機，可能重複一則通知。
+- 多個新 Issue 會逐則發送。取消訂閱後不再檢查，重新訂閱則從當下開始。
+
+可在 `.env` 加入 `GITHUB_TOKEN`（選填），重新啟動後生效：
+
+```dotenv
+GITHUB_TOKEN=
+```
+
+沒有 Token 時只能讀公開 Repository，GitHub 一般限制為每 IP 每小時 60 次請求；每個 Repository 每小時至少約 12 次，查詢分頁和新增訂閱也會消耗額度，建議長期使用時設定 Token。使用 fine-grained token 讀私有 Repository 時，選取需要的 Repository 並授予 **Issues: Read-only**（Metadata 唯讀權限隨 Token 提供）。Token 不會經由 Discord 接收或顯示。遇到限流會暫停請求，恢復後重試。參考 [GitHub API 限流文件](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) 與 [Repository Issues API](https://docs.github.com/en/rest/issues/issues#list-repository-issues)。
 
 ## 結構與擴充位置
 
 ```text
-personal_echo/
-  __main__.py  # 啟動、日誌與登入失敗處理
-  config.py    # .env 載入與必填設定驗證
-  bot.py       # Discord 事件、私訊權限與回覆邏輯
+src/
+  personalecho/
+    __init__.py
+    __main__.py  # 啟動、日誌與登入失敗處理
+    config.py    # .env 載入與必填設定驗證
+    bot.py       # Discord 事件、私訊權限與回覆邏輯
+    github.py    # GitHub API、SQLite 訂閱與通知進度
+    github_commands.py # /github 子指令與 Embed
 tests/
   test_bot.py  # 不連線 Discord 的設定與訊息測試
+  test_github.py # 訂閱、分頁、去重、錯誤重試與 slash commands
+data/          # 執行時建立，請勿提交 Git
 .env.example
 pyproject.toml
 uv.lock
 ```
+
+結構採用 Python Packaging User Guide 說明的 [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)，套件名 `personalecho` 使用 [PEP 8](https://peps.python.org/pep-0008/#package-and-module-names) 建議的全小寫。`uv sync` 會以 editable 模式安裝套件，執行時無須手動設定 `PYTHONPATH`。舊版的 `python -m personal_echo` 請改用 `python -m personalecho`。
 
 未來的 AI 回覆從 `bot.py` 的 `get_response()` 接入；需要呼叫非同步服務時，再改成 async 並在 `on_message()` await。目前沒有預建多餘的服務層。
 
@@ -61,4 +89,4 @@ uv.lock
 uv run python -m unittest discover -s tests -v
 ```
 
-單元測試不需要 Token，亦不會登入 Discord。真實連線請依上述步驟設定後，以私訊 `!ping` 驗證。
+單元測試不需要 Token，亦不會登入 Discord。真實連線請依上述步驟設定後，以私訊 `!ping`、`/github add` 與 `/github list` 驗證。在你可操作的測試 Repository 新增 Issue，等待下輪檢查，確認收到 Embed 通知，再使用 `/github remove` 取消。
