@@ -199,3 +199,14 @@ class SettingsTests(unittest.IsolatedAsyncioTestCase):
         self.interaction.message.delete.assert_awaited_once_with()
         settings.stop()
         listing.stop()
+
+    async def test_daily_progress_button_opens_existing_progress_command(self):
+        self.daily.store.add("閱讀")
+        await self.daily.list_tasks.callback(self.daily, self.interaction)
+        listing = self.interaction.followup.send.call_args.kwargs["view"]
+        assert_card(self, listing)
+        with patch.object(self.daily.progress, "_callback", new=AsyncMock()) as callback:
+            await button(listing, "進度圖").callback(self.interaction)
+            callback.assert_awaited_once_with(self.daily, self.interaction)
+        self.assertFalse(listing.is_finished())
+        listing.stop()

@@ -40,11 +40,22 @@ class DailyListView(discord.ui.LayoutView):
         self.message = None
         self.closed = False
         self.lock = asyncio.Lock()
+        images = []
+        if permanent:
+            images.append(
+                discord.ui.MediaGallery(
+                    discord.MediaGalleryItem(
+                        "attachment://daily.png",
+                        description="淡紫色小助理、日曆與小芽",
+                    )
+                )
+            )
         card = discord.ui.Container(
+            *images,
             discord.ui.TextDisplay("## 🌙 每日任務提醒" if reminder else "## ☀️ 每日任務"),
             discord.ui.TextDisplay(
-                f"{day.isoformat()} · 台灣時間\n"
-                f"{progress_meter(sum(task.done for task in tasks), len(tasks))} 已完成"
+                f"{progress_meter(sum(task.done for task in tasks), len(tasks))} 已完成\n"
+                f"-# {day.isoformat()} · 台灣時間"
                 if not reminder
                 else f"{day.isoformat()} · 還有 **{len(tasks)}** 件未完成"
             ),
@@ -53,26 +64,29 @@ class DailyListView(discord.ui.LayoutView):
         )
         if not tasks:
             card.add_item(discord.ui.TextDisplay("還沒有每日任務，用 `/daily add` 開始吧。"))
-        for task in tasks[offset : offset + DAILY_PER_PAGE]:
+        for index, task in enumerate(tasks[offset : offset + DAILY_PER_PAGE]):
+            if index:
+                card.add_item(discord.ui.Separator())
             status = "✅" if task.done else "⬜"
-            card.add_item(
-                discord.ui.TextDisplay(
-                    f"### {status} #{task.id} · {discord.utils.escape_markdown(task.text)}"
-                )
-            )
+            text = f"### {status} #{task.id} · {discord.utils.escape_markdown(task.text)}"
             if task.note:
-                card.add_item(
-                    discord.ui.TextDisplay(f"備註：{discord.utils.escape_markdown(task.note)}")
-                )
+                text += f"\n備註：{discord.utils.escape_markdown(task.note)}"
+            card.add_item(discord.ui.TextDisplay(text))
             check = discord.ui.Button(
-                label=f"取消勾選 #{task.id}" if task.done else f"完成 #{task.id}",
+                label="取消勾選" if task.done else "完成",
                 style=discord.ButtonStyle.secondary if task.done else discord.ButtonStyle.primary,
             )
             check.callback = partial(self.check_task, task_id=task.id, done=not task.done)
             card.add_item(discord.ui.ActionRow(check))
         card.add_item(discord.ui.Separator())
+        reminder_button = discord.ui.Button(label="提醒設定", emoji="🔔")
+        reminder_button.callback = self.open_reminder
+        progress_button = discord.ui.Button(label="進度圖", emoji="📊")
+        progress_button.callback = self.open_progress
+        card.add_item(discord.ui.ActionRow(progress_button, reminder_button))
         if permanent:
             card.id = CARD_IDS["daily"]
+        if permanent and len(tasks) > DAILY_PER_PAGE:
             row = discord.ui.ActionRow()
             for label, page, disabled in (
                 ("上一頁", max(0, offset - DAILY_PER_PAGE), offset == 0),
@@ -82,20 +96,19 @@ class DailyListView(discord.ui.LayoutView):
                 button.callback = partial(self.change_page, offset=page)
                 row.add_item(button)
             card.add_item(row)
-        reminder_button = discord.ui.Button(label="提醒設定", emoji="🔔")
-        reminder_button.callback = self.open_reminder
-        card.add_item(discord.ui.ActionRow(reminder_button))
         # fmt: off
         card.add_item(discord.ui.TextDisplay(
-            "`/daily add`　新增每天要做的事\n"
-            "`/daily note`　寫下今天的進度\n"
-            "`/daily progress`　看看週月圖表\n"
-            "`/daily history`　看看過去的紀錄"
+            "`/daily add`　新增　`/daily note`　備註\n"
+            "`/daily history`　過去紀錄"
         ))
         # fmt: on
         card.add_item(
             discord.ui.TextDisplay(
-                f"-# 每天午夜換日 · 第 {offset // DAILY_PER_PAGE + 1} / {max(1, (len(tasks) + DAILY_PER_PAGE - 1) // DAILY_PER_PAGE)} 頁 · "
+                (
+                    f"-# 第 {offset // DAILY_PER_PAGE + 1} / {(len(tasks) + DAILY_PER_PAGE - 1) // DAILY_PER_PAGE} 頁 · "
+                    if len(tasks) > DAILY_PER_PAGE
+                    else "-# "
+                )
                 + ("常駐清單 · 自動更新" if permanent else "3 分鐘後自動移除")
             )
         )
@@ -124,6 +137,12 @@ class DailyListView(discord.ui.LayoutView):
         if cog is None:
             raise ValueError("功能暫時無法使用，請重新開啟 `/daily reminder`。")
         await cog.reminder.callback(cog, interaction)
+
+    async def open_progress(self, interaction: discord.Interaction) -> None:
+        cog = self.bot.get_cog("DailyCog")
+        if cog is None:
+            raise ValueError("功能暫時無法使用，請重新開啟 `/daily progress`。")
+        await cog.progress.callback(cog, interaction)
 
     async def check_task(
         self, interaction: discord.Interaction, *, task_id: int, done: bool

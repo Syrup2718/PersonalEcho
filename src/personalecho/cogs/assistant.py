@@ -4,6 +4,7 @@ import asyncio
 import logging
 from contextlib import closing
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import discord
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from ..bot import PersonalEcho
 
 logger = logging.getLogger(__name__)
+IMAGE_DIR = Path(__file__).resolve().parents[1] / "assets" / "images"
 
 
 def get_response(content: str) -> str:
@@ -90,7 +92,10 @@ class Assistant(commands.Cog):
                     if cog is None or cog.store is None:
                         continue
                     view = self.dashboard_view(kind)
-                    view.message = await channel.send(view=view)
+                    with closing(
+                        discord.File(IMAGE_DIR / f"{kind}.png", filename=f"{kind}.png")
+                    ) as image:
+                        view.message = await channel.send(view=view, file=image)
                     self.dashboard_messages[kind] = view.message
                     self.dashboard_views[kind] = view
         except Exception as error:

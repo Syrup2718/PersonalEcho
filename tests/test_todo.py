@@ -189,7 +189,8 @@ class TodoCommandTests(unittest.IsolatedAsyncioTestCase):
             self.interaction
         )
         updated = self.interaction.edit_original_response.call_args.kwargs["view"]
-        self.assertIn("第 1 / 1 頁", card_text(updated))
+        self.assertEqual(updated.offset, 0)
+        self.assertNotIn("第 1 / 1 頁", card_text(updated))
         updated.stop()
 
     async def test_button_rejects_other_users_and_timeout_disables_controls(self):

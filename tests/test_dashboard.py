@@ -56,6 +56,10 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         async def send(**kwargs):
             view = kwargs["view"]
             message = self.message(100 + len(self.sent), view)
+            image = kwargs.get("file")
+            if image is not None:
+                message.image_name = image.filename
+                message.image_signature = image.fp.read(8)
 
             async def edit(**options):
                 message.components = components(options["view"])
@@ -108,10 +112,22 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         )
         for message in self.sent:
             self.assertIsNone(temporary_lifetime(message))
+        for kind, message in zip(("welcome", "todo", "daily"), self.sent, strict=True):
+            self.assertEqual(message.image_name, f"{kind}.png")
+            self.assertEqual(message.image_signature, b"\x89PNG\r\n\x1a\n")
+            gallery = message.components[0].to_dict()["components"][0]
+            self.assertEqual(gallery["type"], 12)
+            self.assertEqual(gallery["items"][0]["media"]["url"], f"attachment://{kind}.png")
         for view in self.assistant.dashboard_views.values():
             assert_card(self, view)
             self.assertIsNone(view.timeout)
             self.assertIn("還沒有", card_text(view))
+            self.assertFalse(
+                any(
+                    isinstance(item, discord.ui.Button) and item.label in ("上一頁", "下一頁")
+                    for item in view.walk_children()
+                )
+            )
             await view.on_timeout()
             view.message.delete.assert_not_awaited()
         self.assertTrue(self.bot.chat_ready.is_set())
@@ -121,6 +137,9 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         ids = {kind: message.id for kind, message in self.assistant.dashboard_messages.items()}
         await self.todo.add.callback(self.todo, self.interaction, "交件", "2026-12-10")
         self.assertEqual(self.channel.send.await_count, 3)
+        for message in self.assistant.dashboard_messages.values():
+            for call in message.edit.call_args_list:
+                self.assertNotIn("attachments", call.kwargs)
         self.assertIn("交件", card_text(self.assistant.dashboard_views["todo"]))
         task = self.todo.store.list_tasks()[0]
         panel = DeadlineView(self.bot, self.todo.store, task)

@@ -25,7 +25,7 @@ def due_label(task: Todo, today: date) -> str:
     if task.due is None:
         return ""
     days = (task.due - today).days
-    status = "截止"
+    status = "📅 截止"
     if not task.done:
         if days < 0:
             status = f"⚠️ 已逾期 {-days} 天"
@@ -33,7 +33,7 @@ def due_label(task: Todo, today: date) -> str:
             status = "⏰ 今天到期"
         elif days == 1:
             status = "🔔 明天到期"
-    return f"📅 {task.due.isoformat()} · {status}"
+    return f"{status} · {task.due.isoformat()}"
 
 
 class TodoListView(discord.ui.LayoutView):
@@ -58,10 +58,21 @@ class TodoListView(discord.ui.LayoutView):
         self.closed = False
         self.lock = asyncio.Lock()
         pending = sum(not task.done for task in tasks)
+        images = []
+        if permanent:
+            images.append(
+                discord.ui.MediaGallery(
+                    discord.MediaGalleryItem(
+                        "attachment://todo.png",
+                        description="淡紫色小助理、待辦清單與筆",
+                    )
+                )
+            )
         card = discord.ui.Container(
+            *images,
             discord.ui.TextDisplay(f"## {reminder or '📝 待辦清單'}"),
             discord.ui.TextDisplay(
-                f"{progress_meter(len(tasks) - pending, len(tasks))} 已完成 · 待辦 **{pending}**"
+                f"{progress_meter(len(tasks) - pending, len(tasks))} 已完成 · 還有 **{pending}** 件"
                 if reminder is None
                 else f"{self.today.isoformat()} · 未完成 **{pending}** 件"
             ),
@@ -70,19 +81,21 @@ class TodoListView(discord.ui.LayoutView):
         )
         if not tasks:
             card.add_item(discord.ui.TextDisplay("還沒有待辦，用 `/todo add` 記下一件事吧。"))
-        for task in tasks[offset : offset + TODOS_PER_PAGE]:
+        for index, task in enumerate(tasks[offset : offset + TODOS_PER_PAGE]):
+            if index:
+                card.add_item(discord.ui.Separator())
             text = discord.utils.escape_markdown(task.text)
             label = (
-                f"✅ **#{task.id}** · ~~{text}~~" if task.done else f"⬜ **#{task.id}** · {text}"
+                f"### ✅ **#{task.id}** · ~~{text}~~"
+                if task.done
+                else f"### ⬜ **#{task.id}** · {text}"
             )
             complete = discord.ui.Button(
-                label=f"完成 #{task.id}",
+                label="已完成" if task.done else "完成",
                 style=discord.ButtonStyle.primary,
                 disabled=task.done,
             )
-            remove = discord.ui.Button(
-                label=f"刪除 #{task.id}", style=discord.ButtonStyle.secondary
-            )
+            remove = discord.ui.Button(label="刪除", style=discord.ButtonStyle.secondary)
             deadline_button = discord.ui.Button(
                 label="截止日",
                 emoji="📅",
@@ -91,14 +104,15 @@ class TodoListView(discord.ui.LayoutView):
             deadline_button.callback = partial(self.open_deadline, task_id=task.id)
             complete.callback = partial(self.update_task, task_id=task.id, remove=False)
             remove.callback = partial(self.update_task, task_id=task.id, remove=True)
-            card.add_item(discord.ui.TextDisplay(label))
             deadline = due_label(task, self.today)
             if deadline:
-                card.add_item(discord.ui.TextDisplay(deadline))
+                label += f"\n-# {deadline}"
+            card.add_item(discord.ui.TextDisplay(label))
             card.add_item(discord.ui.ActionRow(complete, deadline_button, remove))
         card.add_item(discord.ui.Separator())
         if permanent:
             card.id = CARD_IDS["todo"]
+        if permanent and len(tasks) > TODOS_PER_PAGE:
             row = discord.ui.ActionRow()
             for label, page, disabled in (
                 ("上一頁", max(0, offset - TODOS_PER_PAGE), offset == 0),
@@ -111,7 +125,11 @@ class TodoListView(discord.ui.LayoutView):
         card.add_item(discord.ui.TextDisplay("`/todo add`　再記一件事"))
         card.add_item(
             discord.ui.TextDisplay(
-                f"-# 第 {offset // TODOS_PER_PAGE + 1} / {max(1, (len(tasks) + TODOS_PER_PAGE - 1) // TODOS_PER_PAGE)} 頁 · "
+                (
+                    f"-# 第 {offset // TODOS_PER_PAGE + 1} / {(len(tasks) + TODOS_PER_PAGE - 1) // TODOS_PER_PAGE} 頁 · "
+                    if len(tasks) > TODOS_PER_PAGE
+                    else "-# "
+                )
                 + ("常駐清單 · 自動更新" if permanent else "3 分鐘後自動移除")
             )
         )
