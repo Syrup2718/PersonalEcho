@@ -33,7 +33,7 @@ uv run python -m personalecho
 
 **每次啟動 Bot 都會自動刪除它在指定使用者私訊中發過的訊息，再送出一張歡迎橫幅。** 包含舊 Issue 通知與舊橫幅，刪除無法還原；你的訊息、訂閱和通知進度會保留。斷線重連不會重做清理。Issue 檢查會等橫幅初始化完成後才開始。
 
-歡迎訊息以圖片在上、文字卡片在下排列，兩者放在同一則訊息。藍紫色小助理橫幅圖位於 `src/personalecho/assets/welcome.png`，隨訊息上傳至 Discord，無需外部圖片網址；執行 `/clear` 時圖片與文字會一起保留。
+歡迎訊息使用 Discord Components V2 的單一卡片容器，依序顯示圖片、歡迎文字與指令，圖片和文字共用同一個外框。藍紫色小助理橫幅圖位於 `src/personalecho/assets/welcome.png`，隨訊息上傳至 Discord，無需外部圖片網址；執行 `/clear` 時整張卡片會保留。
 
 可在 `.env` 設定助理名稱，重新啟動後套用到歡迎橫幅、一般回覆與 Issue 通知：
 
@@ -59,7 +59,7 @@ ASSISTANT_NAME=小藍
 
 ## GitHub 訂閱行為
 
-`/clear` 會逐則刪除指令執行前 Bot 發出的訊息，包含回覆、Issue 通知與舊選單，**保留目前的歡迎橫幅**；執行後的新訊息不受影響。訊息多時需要等待，請保持 Bot 執行。完成提示會在 10 秒後移除。若中途失敗會顯示已刪除數量，可以重新執行繼續清理。清除訊息不會重設訂閱或通知進度，因此舊 Issue 不會重新通知。刪除後無法還原。此功能只限指定使用者在 Bot 私訊中使用。橫幅是一般 Embed，會隨對話捲動；你的舊訊息仍可能位於它之前。
+`/clear` 會逐則刪除指令執行前 Bot 發出的訊息，包含回覆、Issue 通知與舊選單，**保留目前的歡迎橫幅**；執行後的新訊息不受影響。訊息多時需要等待，請保持 Bot 執行。完成提示會在 10 秒後移除。若中途失敗會顯示已刪除數量，可以重新執行繼續清理。清除訊息不會重設訂閱或通知進度，因此舊 Issue 不會重新通知。刪除後無法還原。此功能只限指定使用者在 Bot 私訊中使用。橫幅是一張 Components V2 卡片，會隨對話捲動；你的舊訊息仍可能位於它之前。
 
 - 只通知**訂閱後新建立的 Issue**，不通知 PR、舊 Issue 的留言或編輯。訂閱時不補發歷史 Issue。
 - 每 5 分鐘檢查一次。通知包含 Issue 編號、標題、作者、內容摘要與原始連結。
@@ -80,23 +80,31 @@ GITHUB_TOKEN=
 ## 結構與擴充位置
 
 ```text
-src/
-  personalecho/
-    __init__.py
-    __main__.py  # 啟動、日誌與登入失敗處理
-    config.py    # .env 載入與必填設定驗證
-    bot.py       # Discord 事件、私訊權限與回覆邏輯
-    chat.py      # 啟動與 /clear 共用的訊息清理
-    github.py    # GitHub API、SQLite 訂閱與通知進度
-    github_commands.py # Slash 指令與取消訂閱選單
-    ui.py        # 共用 Embed 樣式與 Issue 通知
-    assets/
-      welcome.png # 歡迎橫幅圖片
+src/personalecho/
+  __init__.py
+  __main__.py          # 啟動入口
+  config.py            # 環境設定與驗證
+  bot.py               # Bot、Extension 載入、指令同步
+  tree.py              # Slash 指令共用權限與錯誤處理
+  cogs/
+    assistant.py       # 私訊回覆、啟動清理、/clear
+    github.py          # /github、Issue 檢查與通知
+  services/
+    github.py          # GitHub API、Repo 解析、限流
+    subscriptions.py   # SQLite 訂閱與通知進度
+    messages.py        # Discord 訊息清理
+  views/
+    embeds.py          # 共用 Embed 與 Issue 通知
+    welcome.py         # Components V2 歡迎卡片
+    subscriptions.py   # 取消訂閱下拉選單
+  assets/
+    welcome.png
 tests/
-  test_bot.py  # 不連線 Discord 的設定與訊息測試
-  test_github.py # 訂閱、分頁、去重、錯誤重試與 slash commands
-  test_chat_commands.py # 訊息清理與權限驗證
-data/          # 執行時建立，請勿提交 Git
+  test_bot.py
+  test_chat_commands.py
+  test_github.py
+  test_extensions.py   # 真實 Extension 載入、重載、關閉與資料保留
+data/                  # 執行時資料，不提交 Git
 .env.example
 pyproject.toml
 uv.lock
@@ -104,7 +112,13 @@ uv.lock
 
 結構採用 Python Packaging User Guide 說明的 [src layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)，套件名 `personalecho` 使用 [PEP 8](https://peps.python.org/pep-0008/#package-and-module-names) 建議的全小寫。`uv sync` 會以 editable 模式安裝套件，執行時無須手動設定 `PYTHONPATH`。舊版的 `python -m personal_echo` 請改用 `python -m personalecho`。
 
-未來的 AI 回覆從 `bot.py` 的 `get_response()` 接入；需要呼叫非同步服務時，再改成 async 並在 `on_message()` await。目前沒有預建多餘的服務層。
+Discord 功能依官方的 [Cogs](https://discordpy.readthedocs.io/en/stable/ext/commands/cogs.html) 與 [Extensions](https://discordpy.readthedocs.io/en/stable/ext/commands/extensions.html) 模式分組；上述目錄名稱是本專案的選擇，官方未強制唯一結構。
+
+`PersonalEcho` 繼承 `commands.Bot`，在 `setup_hook()` 依序載入兩個 Extension，再同步全域指令。每個 Extension 以 `async setup(bot)` 註冊 Cog；`cog_load()` 建立任務或資源，`cog_unload()` 取消並等待任務，關閉 HTTP session 與資料庫。歡迎任務在背景等待 Bot ready，避免在 `setup_hook()` 直接等待 Gateway 而造成死鎖。所有訂閱沿用原本的 `data/subscriptions.sqlite3`，不需要搬移或重建資料庫。
+
+現有 `!help`、`!ping` 由助理 Cog 的私訊 listener 處理，Slash 指令則以 `app_commands.command` 宣告；GitHub 使用 `GroupCog` 組成 `/github` 子指令。新增獨立功能時新增一個 Cog 與 `async setup(bot)`，再於 `bot.py` 的 `setup_hook()` 加入對應的 `load_extension()`。
+
+未來 AI 回覆從 `cogs/assistant.py` 的 `get_response()` 接入；呼叫非同步服務時改成 async 並在 listener 中 await。
 
 ## 驗證
 

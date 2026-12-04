@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, Mock, patch
 import discord
 
 from personalecho.bot import PersonalEcho
+from personalecho.cogs.assistant import Assistant
+from personalecho.cogs.github import GitHubSubscriptions
 
 
 async def history(*messages):
@@ -20,8 +22,14 @@ def message(author_id, message_id=1):
 class ClearTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.bot = PersonalEcho(123)
+        self.cog = Assistant(self.bot)
+        self.github = GitHubSubscriptions(self.bot)
+        with patch.object(self.cog, "cog_load", new=AsyncMock()):
+            await self.bot.add_cog(self.cog)
+        self.ready_patch = patch.object(self.bot, "wait_until_ready", new=AsyncMock())
+        self.ready_patch.start()
         self.bot._connection.user = SimpleNamespace(id=999)
-        self.bot.subscriptions = Mock()
+        self.github.subscriptions = Mock()
         self.progress = SimpleNamespace(edit=AsyncMock(), delete=AsyncMock())
         self.channel = Mock(spec=discord.DMChannel)
         self.channel.get_partial_message.return_value = self.progress
@@ -34,34 +42,35 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def asyncTearDown(self):
-        self.bot.subscriptions = None
+        self.github.subscriptions = None
         await self.bot.close()
+        self.ready_patch.stop()
 
     async def test_clear_deletes_only_bot_history_and_keeps_subscriptions(self):
         own, user, other_bot = message(999), message(123), message(888)
         self.channel.history.return_value = history(own, user, other_bot)
-        await self.bot.tree.clear(self.interaction)
+        await self.cog.clear.callback(self.cog, self.interaction)
         own.delete.assert_awaited_once_with()
         user.delete.assert_not_awaited()
         other_bot.delete.assert_not_awaited()
-        self.bot.subscriptions.assert_not_called()
-        self.assertEqual(self.bot.subscriptions.mock_calls, [])
+        self.github.subscriptions.assert_not_called()
+        self.assertEqual(self.github.subscriptions.mock_calls, [])
         options = self.channel.history.call_args.kwargs
         self.assertIsNone(options["limit"])
         self.assertEqual(options["before"].id, self.interaction.id)
         self.assertIn("已刪除 1 則", self.progress.edit.call_args.kwargs["embed"].description)
         self.progress.delete.assert_awaited_once_with(delay=10)
-        self.assertFalse(self.bot.tree.clear_lock.locked())
+        self.assertFalse(self.cog.clear_lock.locked())
 
     async def test_empty_history_completes(self):
-        await self.bot.tree.clear(self.interaction)
+        await self.cog.clear.callback(self.cog, self.interaction)
         self.assertIn("已刪除 0 則", self.progress.edit.call_args.kwargs["embed"].description)
 
     async def test_already_deleted_message_does_not_stop_cleanup(self):
         missing, own = message(999), message(999)
         missing.delete.side_effect = discord.NotFound(SimpleNamespace(status=404, reason="Not Found"), "missing")
         self.channel.history.return_value = history(missing, own)
-        await self.bot.tree.clear(self.interaction)
+        await self.cog.clear.callback(self.cog, self.interaction)
         own.delete.assert_awaited_once()
         self.assertIn("已刪除 1 則", self.progress.edit.call_args.kwargs["embed"].description)
 
@@ -69,14 +78,14 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         first, failed, remaining = message(999), message(999), message(999)
         failed.delete.side_effect = discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "denied")
         self.channel.history.return_value = history(first, failed, remaining)
-        with self.assertLogs("personalecho.github_commands", level="WARNING"):
-            await self.bot.tree.clear(self.interaction)
+        with self.assertLogs("personalecho.cogs.assistant", level="WARNING"):
+            await self.cog.clear.callback(self.cog, self.interaction)
         remaining.delete.assert_not_awaited()
         embed = self.progress.edit.call_args.kwargs["embed"]
         self.assertEqual(embed.title, "清理尚未完成")
         self.assertIn("已刪除 1 則", embed.description)
         self.progress.delete.assert_not_awaited()
-        self.assertFalse(self.bot.tree.clear_lock.locked())
+        self.assertFalse(self.cog.clear_lock.locked())
 
     async def test_history_failure_reports_partial_completion(self):
         async def broken_history():
@@ -84,8 +93,8 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
             raise discord.HTTPException(SimpleNamespace(status=503, reason="Unavailable"), "unavailable")
 
         self.channel.history.return_value = broken_history()
-        with self.assertLogs("personalecho.github_commands", level="WARNING"):
-            await self.bot.tree.clear(self.interaction)
+        with self.assertLogs("personalecho.cogs.assistant", level="WARNING"):
+            await self.cog.clear.callback(self.cog, self.interaction)
         self.assertIn("已刪除 1 則", self.progress.edit.call_args.kwargs["embed"].description)
         self.progress.delete.assert_not_awaited()
 
@@ -99,10 +108,10 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         own = message(999)
         own.delete.side_effect = wait_for_delete
         self.channel.history.return_value = history(own)
-        task = asyncio.create_task(self.bot.tree.clear(self.interaction))
+        task = asyncio.create_task(self.cog.clear.callback(self.cog, self.interaction))
         try:
             await asyncio.wait_for(deleting.wait(), timeout=1)
-            await self.bot.tree.clear(self.interaction)
+            await self.cog.clear.callback(self.cog, self.interaction)
             self.assertEqual(self.interaction.edit_original_response.call_args.kwargs["embed"].title, "正在清理")
             self.channel.history.assert_called_once()
         finally:
@@ -122,9 +131,9 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_clear_keeps_welcome_banner(self):
         banner, reply = message(999, 50), message(999, 60)
-        self.bot.welcome_message_id = banner.id
+        self.cog.welcome_message_id = banner.id
         self.channel.history.return_value = history(banner, reply)
-        await self.bot.tree.clear(self.interaction)
+        await self.cog.clear.callback(self.cog, self.interaction)
         banner.delete.assert_not_awaited()
         reply.delete.assert_awaited_once()
         self.assertIn("歡迎橫幅", self.progress.edit.call_args.kwargs["embed"].description)
@@ -138,34 +147,40 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         async def send_banner(**kwargs):
             old_banner.delete.assert_awaited_once()
             user_message.delete.assert_not_awaited()
-            self.assertEqual(len(kwargs["embeds"]), 2)
-            self.assertEqual(kwargs["embeds"][0].image.url, "attachment://welcome.png")
-            self.assertIsNone(kwargs["embeds"][0].title)
-            self.assertIn("私人小助理", kwargs["embeds"][1].title)
-            self.assertIn("小藍", kwargs["embeds"][1].title)
-            self.assertIn("/github add", kwargs["embeds"][1].description)
-            self.assertIsNone(kwargs["embeds"][1].image.url)
+            self.assertNotIn("embed", kwargs)
+            self.assertNotIn("embeds", kwargs)
+            self.assertIsInstance(kwargs["view"], discord.ui.LayoutView)
+            self.assertTrue(kwargs["view"].has_components_v2())
+            cards = kwargs["view"].to_components()
+            self.assertEqual(len(cards), 1)
+            self.assertEqual(cards[0]["type"], 17)
+            children = cards[0]["components"]
+            self.assertEqual(children[0]["type"], 12)
+            self.assertEqual(children[0]["items"][0]["media"]["url"], "attachment://welcome.png")
+            self.assertIn("私人小助理", children[2]["content"])
+            self.assertIn("小藍", children[2]["content"])
+            self.assertIn("/github add", children[-1]["content"])
             self.assertEqual(kwargs["file"].filename, "welcome.png")
             self.assertEqual(kwargs["file"].fp.read(8), b"\x89PNG\r\n\x1a\n")
             return SimpleNamespace(id=2000)
 
         self.channel.send = AsyncMock(side_effect=send_banner)
         with patch.object(self.bot, "get_user", return_value=user):
-            await self.bot.prepare_chat()
-        self.assertEqual(self.bot.welcome_message_id, 2000)
+            await self.cog.prepare_chat()
+        self.assertEqual(self.cog.welcome_message_id, 2000)
         self.assertTrue(self.bot.chat_ready.is_set())
-        self.assertEqual(self.bot.subscriptions.mock_calls, [])
+        self.assertEqual(self.github.subscriptions.mock_calls, [])
 
     async def test_reconnect_does_not_repeat_startup_cleanup(self):
         user = SimpleNamespace(create_dm=AsyncMock(return_value=self.channel))
         self.channel.send = AsyncMock(return_value=SimpleNamespace(id=2000))
         with patch.object(self.bot, "get_user", return_value=user):
-            await self.bot.on_ready()
-            first_task = self.bot.startup_task
+            await self.cog.cog_load()
+            first_task = self.cog.startup_task
             await self.bot.on_ready()
             await first_task
             await self.bot.on_ready()
-        self.assertIs(self.bot.startup_task, first_task)
+        self.assertIs(self.cog.startup_task, first_task)
         self.channel.send.assert_awaited_once()
         self.channel.history.assert_called_once()
 
@@ -175,10 +190,11 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
         self.channel.history.return_value = history(failed)
         self.channel.send = AsyncMock(return_value=SimpleNamespace(id=2000))
         user = SimpleNamespace(create_dm=AsyncMock(return_value=self.channel))
-        with patch.object(self.bot, "get_user", return_value=user), self.assertLogs("personalecho.bot", level="WARNING"):
-            await self.bot.prepare_chat()
-        self.assertIn("未清除", self.channel.send.call_args.kwargs["embeds"][1].footer.text)
-        self.assertEqual(self.bot.welcome_message_id, 2000)
+        with patch.object(self.bot, "get_user", return_value=user), self.assertLogs("personalecho.cogs.assistant", level="WARNING"):
+            await self.cog.prepare_chat()
+        children = self.channel.send.call_args.kwargs["view"].to_components()[0]["components"]
+        self.assertIn("未清除", children[-1]["content"])
+        self.assertEqual(self.cog.welcome_message_id, 2000)
         self.assertTrue(self.bot.chat_ready.is_set())
 
     async def test_issue_polling_waits_for_banner_initialization(self):
@@ -188,7 +204,7 @@ class ClearTests(unittest.IsolatedAsyncioTestCase):
             ready.set()
 
         with patch.object(self.bot, "wait_until_ready", side_effect=wait_ready):
-            waiting = asyncio.create_task(self.bot.before_check_issues())
+            waiting = asyncio.create_task(self.github.before_check_issues())
             try:
                 await asyncio.wait_for(ready.wait(), timeout=1)
                 self.assertFalse(waiting.done())

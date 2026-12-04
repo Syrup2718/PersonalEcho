@@ -5,7 +5,8 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import discord
 
-from personalecho.bot import PersonalEcho, get_response
+from personalecho.bot import PersonalEcho
+from personalecho.cogs.assistant import Assistant, get_response
 from personalecho.config import load_config
 
 OWNER_ID = 123456789012345678
@@ -50,6 +51,7 @@ class ConfigTests(unittest.TestCase):
 class BotTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.bot = PersonalEcho(OWNER_ID)
+        self.cog = Assistant(self.bot)
         self.message = SimpleNamespace(
             author=SimpleNamespace(id=OWNER_ID, bot=False),
             channel=Mock(spec=discord.DMChannel),
@@ -61,13 +63,13 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.close()
 
     async def test_owner_dm_receives_reply(self):
-        await self.bot.on_message(self.message)
+        await self.cog.on_message(self.message)
         self.message.channel.send.assert_awaited_once()
         self.assertEqual(self.message.channel.send.call_args.kwargs["embed"].description, "我在！連線一切正常。")
 
     async def test_replies_use_assistant_name(self):
         self.bot.assistant_name = "小藍"
-        await self.bot.on_message(self.message)
+        await self.cog.on_message(self.message)
         self.assertEqual(self.message.channel.send.call_args.kwargs["embed"].title, "小藍")
 
     async def test_other_users_bots_and_guilds_are_ignored(self):
@@ -79,7 +81,7 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         ):
             with self.subTest(author=author, channel=type(channel)):
                 channel.send = AsyncMock()
-                await self.bot.on_message(SimpleNamespace(author=author, channel=channel, content="!ping"))
+                await self.cog.on_message(SimpleNamespace(author=author, channel=channel, content="!ping"))
                 channel.send.assert_not_awaited()
 
     async def test_send_failure_is_handled_without_logging_content(self):
@@ -87,8 +89,8 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         self.message.channel.send.side_effect = discord.HTTPException(
             SimpleNamespace(status=403, reason="Forbidden"), {"code": 50007, "message": "blocked"}
         )
-        with self.assertLogs("personalecho.bot", level="WARNING") as logs:
-            await self.bot.on_message(self.message)
+        with self.assertLogs("personalecho.cogs.assistant", level="WARNING") as logs:
+            await self.cog.on_message(self.message)
         self.assertNotIn(self.message.content, " ".join(logs.output))
 
     def test_only_dm_intent_and_no_mentions(self):
