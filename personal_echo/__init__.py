@@ -1,0 +1,1 @@
+"""PersonalEcho Discord assistant."""

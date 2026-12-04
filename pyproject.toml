@@ -1,0 +1,9 @@
+[project]
+name = "personal-echo"
+version = "0.1.0"
+description = "A personal assistant accessed through Discord direct messages."
+requires-python = ">=3.12"
+dependencies = [
+    "discord.py>=2.6,<3",
+    "python-dotenv>=1.2,<2",
+]
