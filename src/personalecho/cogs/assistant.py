@@ -30,7 +30,7 @@ def get_response(content: str) -> str:
     command = content.strip().lower()
     if command == "!ping":
         return "我在！連線一切正常。"
-    return "我在這裡！不過尚未接入 AI，還不能自由聊天。\n輸入 `/help`，看看我能幫什麼忙！"
+    return "我在這裡！不過尚未接入 AI，還不能自由聊天。\n點選歡迎卡片的「說明」，看看我能幫什麼忙！"
 
 
 class Assistant(commands.Cog):
@@ -215,7 +215,7 @@ class Assistant(commands.Cog):
                 await progress.edit(
                     view=reply_view(
                         "清理尚未完成",
-                        f"⚠️ 已刪除 {deleted} 則 Bot 訊息。\n用 `/clear` 重試。",
+                        f"⚠️ 已刪除 {deleted} 則 Bot 訊息。\n請點歡迎卡片的「清理訊息」重試。",
                     )
                 )
                 return

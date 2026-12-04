@@ -176,7 +176,7 @@ class DailyCommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_empty_unknown_and_no_history_states(self):
         await self.cog.list_tasks.callback(self.cog, self.interaction)
-        self.assertIn("還沒有", card_title(self.interaction.followup.send.call_args.kwargs["view"]))
+        self.assertIn("還沒有", card_text(self.interaction.followup.send.call_args.kwargs["view"]))
         await self.cog.history.callback(self.cog, self.interaction, 999)
         self.assertIn("找不到", card_title(self.interaction.followup.send.call_args.kwargs["view"]))
         task = self.cog.store.add("閱讀")

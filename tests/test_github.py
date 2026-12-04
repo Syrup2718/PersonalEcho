@@ -259,8 +259,19 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         self.interaction.followup.send.assert_awaited_once()
         view = self.interaction.followup.send.call_args.kwargs["view"]
         self.assertIn("尚未訂閱", card_title(view))
-        self.assertIn("/github add", card_text(view))
-        self.assertIn("https://github.com/owner/repo", card_text(view))
+        self.assertTrue(
+            any(
+                isinstance(item, discord.ui.Button) and item.label == "新增訂閱"
+                for item in view.walk_children()
+            )
+        )
+        self.assertTrue(
+            next(
+                item
+                for item in view.walk_children()
+                if isinstance(item, discord.ui.Button) and item.label == "取消訂閱"
+            ).disabled
+        )
 
     async def test_list_with_long_repository_names_fits_card_limits(self):
         repo = "a" * 39 + "/" + "_" * 100

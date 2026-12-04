@@ -131,7 +131,8 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
 
     def test_responses(self):
         self.assertEqual(get_response("  !PING  "), "我在！連線一切正常。")
-        self.assertIn("/help", get_response("!help"))
+        self.assertIn("說明", get_response("!help"))
+        self.assertNotIn("/help", get_response("!help"))
         for content in ("你好", "", "x" * 4000):
             self.assertIn("尚未接入 AI", get_response(content))
 

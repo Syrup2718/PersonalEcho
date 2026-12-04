@@ -63,12 +63,12 @@ class RemoveSubscriptionView(discord.ui.LayoutView):
         async with self.lock:
             if self.closed:
                 await interaction.followup.send(
-                    view=reply_view("選單已失效", "這張選單用過囉，再開一次 `/github remove` 吧！")
+                    view=reply_view("選單已失效", "這張選單用過囉，請從訂閱管理重新開啟。")
                 )
                 return
             index = int(self.select.values[0])
             if not 0 <= index < len(self.repos):
-                raise ValueError("選項無效，請重新執行 /github remove。")
+                raise ValueError("選項無效，請從訂閱管理重新開啟。")
             name, removed = await self.subscriptions.remove(self.repos[index])
             self.closed = True
             self.stop()

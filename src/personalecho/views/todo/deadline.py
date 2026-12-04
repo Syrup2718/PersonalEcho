@@ -59,9 +59,9 @@ class DeadlineView(SettingsView):
         await interaction.response.defer()
         async with self.lock:
             if self.closed:
-                raise ValueError("設定卡片已失效，請重新開啟 `/todo deadline`。")
+                raise ValueError("設定卡片已失效，請從待辦清單重新開啟。")
             if not self.store.set_due(self.task.id, due):
-                raise ValueError("這件待辦已被刪除，請重新開啟 `/todo list`。")
+                raise ValueError("這件待辦已被刪除，請回到待辦清單查看。")
             await self.bot.refresh_dashboard()
             task = next(task for task in self.store.list_tasks() if task.id == self.task.id)
             view = DeadlineView(self.bot, self.store, task)

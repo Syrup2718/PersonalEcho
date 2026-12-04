@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import logging
+from functools import partial
 from typing import TYPE_CHECKING
 
 import discord
 
-from ..cards import ACCENT_COLOUR
+from ..actions import action_button, form_button
+from ..cards import ACCENT_COLOUR, reply_view
+from ..daily.records import open_records
+from ..forms import DailyAddModal, GitHubAddModal, TodoAddModal
 
 if TYPE_CHECKING:
     from ...bot import PersonalEcho
@@ -18,35 +22,12 @@ HELP_PAGES = {
         "📝 待辦　記下、完成、刪除\n"
         "☀️ 每日任務　勾選、備註、進度圖\n"
         "📌 GitHub　新 Issue 訂閱\n"
-        "🧹 整理　清理訊息、檢查連線"
+        "🧹 整理　清理暫時訊息"
     ),
-    "todo": ("待辦", "📝",
-        "`/todo add`　新增\n"
-        "`/todo deadline`　設定或清除截止日\n"
-        "`/todo list`　查看與操作\n"
-        "`/todo done`　標記完成\n"
-        "`/todo remove`　刪除"
-    ),
-    "daily": ("每日任務", "☀️",
-        "`/daily add`　新增\n"
-        "`/daily list`　勾選今天的任務\n"
-        "`/daily note`　寫下今日備註\n"
-        "`/daily history`　歷史月曆與備註\n"
-        "`/daily progress`　週月進度圖\n"
-        "`/daily reminder`　設定提醒時間（預設 20:00）\n"
-        "`/daily done`　標記今天完成\n"
-        "`/daily remove`　停止每日重複"
-    ),
-    "github": ("GitHub", "📌",
-        "`/github add`　訂閱專案\n"
-        "`/github list`　查看訂閱\n"
-        "`/github remove`　取消訂閱"
-    ),
-    "assistant": ("整理", "🧹",
-        "`/clear`　清除 Bot 訊息（無法復原）\n"
-        "`!ping`　檢查連線\n"
-        "`/help`　功能說明"
-    ),
+    "todo": ("待辦", "📝", "記下要做的事，在清單中完成、調整截止日或刪除。"),
+    "daily": ("每日任務", "☀️", "每天勾選完成，也能寫備註、看紀錄與設定提醒。"),
+    "github": ("GitHub", "📌", "選擇想追蹤的專案，新 Issue 出現時通知你。"),
+    "assistant": ("整理", "🧹", "清除暫時訊息，保留主畫面、GitHub 通知與所有資料。"),
 }
 # fmt: on
 
@@ -65,25 +46,55 @@ class HelpView(discord.ui.LayoutView):
             ],
         )
         self.select.callback = self.choose
-        self.add_item(
-            discord.ui.Container(
-                discord.ui.TextDisplay(f"## {discord.utils.escape_markdown(bot.assistant_name)}"),
-                discord.ui.TextDisplay(f"### {emoji} {title}"),
-                discord.ui.TextDisplay(body),
-                discord.ui.Separator(),
-                discord.ui.ActionRow(self.select),
-                discord.ui.TextDisplay("-# 選單 3 分鐘內有效 · `/help` 重新開啟"),
-                accent_colour=ACCENT_COLOUR,
-            )
+        card = discord.ui.Container(
+            discord.ui.TextDisplay(f"## {discord.utils.escape_markdown(bot.assistant_name)}"),
+            discord.ui.TextDisplay(f"### {emoji} {title}"),
+            discord.ui.TextDisplay(body),
+            discord.ui.Separator(),
+            discord.ui.ActionRow(self.select),
+            discord.ui.TextDisplay("-# 選擇分類即可操作 · 3 分鐘後移除"),
+            accent_colour=ACCENT_COLOUR,
         )
+        actions = []
+        if category == "todo":
+            actions = [
+                form_button(bot, "新增待辦", TodoAddModal),
+                action_button(bot, "待辦清單", group="todo", name="list"),
+            ]
+        elif category == "daily":
+            records = discord.ui.Button(label="歷史紀錄")
+            records.callback = partial(open_records, bot)
+            actions = [
+                form_button(bot, "新增任務", DailyAddModal),
+                action_button(bot, "每日清單", group="daily", name="list"),
+                action_button(bot, "進度圖", group="daily", name="progress"),
+                action_button(bot, "提醒設定", group="daily", name="reminder"),
+                records,
+            ]
+        elif category == "github":
+            actions = [
+                form_button(bot, "新增訂閱", GitHubAddModal),
+                action_button(bot, "訂閱清單", group="github", name="list"),
+                action_button(bot, "取消訂閱", group="github", name="remove"),
+            ]
+        elif category == "assistant":
+            ping = discord.ui.Button(label="測試連線")
+            ping.callback = self.check_connection
+            actions = [action_button(bot, "清理訊息", name="clear", emoji="🧹"), ping]
+        if actions:
+            card.add_item(discord.ui.ActionRow(*actions))
+        self.add_item(card)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return await self.bot.tree.interaction_check(interaction)
 
+    async def check_connection(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_message(view=reply_view("連線正常", "我在！連線一切正常。"))
+
     async def choose(self, interaction: discord.Interaction) -> None:
         category = self.select.values[0]
         if category not in HELP_PAGES:
-            raise ValueError("請重新開啟 `/help` 選擇分類。")
+            raise ValueError("請點歡迎卡片的「說明」重新選擇分類。")
         view = HelpView(self.bot, category)
         view.message = interaction.message
         try:

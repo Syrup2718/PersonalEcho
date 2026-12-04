@@ -33,7 +33,7 @@ class DailyReminderView(SettingsView):
                 discord.ui.TextDisplay("台灣時間 · 只提醒當天未完成的任務"),
                 discord.ui.Separator(),
                 discord.ui.ActionRow(custom, toggle, reset, finish),
-                discord.ui.TextDisplay("-# 按鈕 3 分鐘內有效 · `/daily reminder` 重新開啟"),
+                discord.ui.TextDisplay("-# 按鈕 3 分鐘內有效 · 可從主畫面重新開啟"),
                 accent_colour=ACCENT_COLOUR,
             )
         )
@@ -51,7 +51,7 @@ class DailyReminderView(SettingsView):
         await interaction.response.defer()
         async with self.lock:
             if self.closed:
-                raise ValueError("設定卡片已失效，請重新開啟 `/daily reminder`。")
+                raise ValueError("設定卡片已失效，請從主畫面重新開啟提醒設定。")
             self.store.set_daily(time, enabled)
             view = DailyReminderView(self.bot, self.store)
             view.message = interaction.message

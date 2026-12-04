@@ -1,16 +1,24 @@
+from __future__ import annotations
+
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 import discord
 
 from ...services.messages import CARD_IDS
+from ..actions import action_button, form_button
 from ..cards import card_view, repo_link
+from ..forms import GitHubAddModal
+
+if TYPE_CHECKING:
+    from ...bot import PersonalEcho
 
 SUBSCRIPTIONS_PER_PAGE = 5
 
 
-def subscriptions_view(repos: list[str], offset: int) -> discord.ui.LayoutView:
+def subscriptions_view(repos: list[str], offset: int, bot: PersonalEcho) -> discord.ui.LayoutView:
     items = [
-        discord.ui.TextDisplay("## 📌 GitHub 訂閱"),
+        discord.ui.TextDisplay("## 📌 GitHub 訂閱" if repos else "## GitHub · 尚未訂閱"),
         discord.ui.TextDisplay(f"我正幫你追蹤 **{len(repos)}** 個專案"),
         discord.ui.Separator(),
     ]
@@ -27,14 +35,19 @@ def subscriptions_view(repos: list[str], offset: int) -> discord.ui.LayoutView:
     items.extend(
         [
             discord.ui.Separator(),
-            discord.ui.TextDisplay("新增：`/github add`　取消：`/github remove`"),
+            discord.ui.ActionRow(
+                form_button(bot, "新增訂閱", GitHubAddModal, emoji="➕"),
+                action_button(bot, "取消訂閱", group="github", name="remove", disabled=not repos),
+            ),
             discord.ui.TextDisplay(
                 f"-# 每 5 分鐘檢查新 Issue · 第 {offset // SUBSCRIPTIONS_PER_PAGE + 1} / "
-                f"{(len(repos) + SUBSCRIPTIONS_PER_PAGE - 1) // SUBSCRIPTIONS_PER_PAGE} 頁"
+                f"{max(1, (len(repos) + SUBSCRIPTIONS_PER_PAGE - 1) // SUBSCRIPTIONS_PER_PAGE)} 頁"
             ),
         ]
     )
-    return card_view(*items)
+    view = card_view(*items)
+    view.timeout = 180
+    return view
 
 
 def issue_view(

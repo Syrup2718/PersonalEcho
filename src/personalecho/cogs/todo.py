@@ -61,7 +61,7 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
         task = next((task for task in self.store.list_tasks() if task.id == task_id), None)
         if task is None:
             await interaction.followup.send(
-                view=reply_view("找不到這件待辦", "用 `/todo list` 看看目前的編號吧！")
+                view=reply_view("找不到這件待辦", "請回到待辦清單查看。")
             )
             return
         view = DeadlineView(self.bot, self.store, task)
@@ -81,15 +81,7 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
             )
             return
         tasks = self.store.list_tasks()
-        if not tasks:
-            await interaction.followup.send(
-                view=reply_view(
-                    "待辦清單空空的！",
-                    "有新事情就用 `/todo add` 告訴我吧。",
-                )
-            )
-            return
-        for offset in range(0, len(tasks), TODOS_PER_PAGE):
+        for offset in range(0, max(1, len(tasks)), TODOS_PER_PAGE):
             view = TodoListView(self.bot, self.store, tasks, offset)
             try:
                 view.message = await interaction.followup.send(view=view, wait=True)
@@ -109,7 +101,7 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
         await interaction.followup.send(
             view=reply_view(
                 "又完成一件事！" if found else "找不到這件待辦",
-                f"**#{task_id}** 已完成。" if found else "用 `/todo list` 看看目前的編號吧！",
+                f"**#{task_id}** 已完成。" if found else "請回到待辦清單查看。",
             )
         )
 
@@ -125,7 +117,7 @@ class TodoCog(commands.GroupCog, group_name="todo", group_description="幫你記
         await interaction.followup.send(
             view=reply_view(
                 "幫你移除囉！" if found else "找不到這件待辦",
-                f"**#{task_id}** 已刪除。" if found else "用 `/todo list` 看看目前的編號吧！",
+                f"**#{task_id}** 已刪除。" if found else "請回到待辦清單查看。",
             )
         )
 

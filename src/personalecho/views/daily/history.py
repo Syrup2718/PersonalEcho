@@ -117,7 +117,7 @@ class DailyHistoryView(discord.ui.LayoutView):
         async with self.lock:
             if self.closed:
                 await interaction.followup.send(
-                    view=reply_view("紀錄已更新", "用 `/daily history` 重新開啟吧。")
+                    view=reply_view("紀錄已更新", "請從每日任務的「歷史紀錄」重新開啟。")
                 )
                 return
             view = DailyHistoryView(

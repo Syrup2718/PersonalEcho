@@ -111,7 +111,7 @@ class DailyTasks:
 
     def set_done(self, task_id: int, day: date, done: bool) -> bool:
         if day != self.today():
-            raise ValueError("已經換日囉！請重新開啟 `/daily list`，再記錄今天的進度。")
+            raise ValueError("已經換日囉！請回到主畫面，再記錄今天的進度。")
         with self.db:
             result = self.db.execute(
                 "INSERT INTO daily_entries (task_id, day, done) "
@@ -123,7 +123,7 @@ class DailyTasks:
 
     def set_note(self, task_id: int, day: date, text: str) -> bool:
         if day != self.today():
-            raise ValueError("已經換日囉！請重新開啟 `/daily list`，再記錄今天的進度。")
+            raise ValueError("已經換日囉！請回到主畫面，再記錄今天的進度。")
         text = text.strip()
         if len(text) > 300 or any(not char.isprintable() and char != "\n" for char in text):
             raise ValueError("備註最多 300 個字元，不接受控制字元喔。")
@@ -156,6 +156,14 @@ class DailyTasks:
             )
         ]
         return task[0], entries
+
+    def history_tasks(self) -> list[tuple[int, str, bool]]:
+        return [
+            (task_id, text, bool(active))
+            for task_id, text, active in self.db.execute(
+                "SELECT id, text, active FROM daily_tasks ORDER BY active DESC, id"
+            )
+        ]
 
     def progress(self, period: str = "week") -> DailyProgress:
         today = self.today()

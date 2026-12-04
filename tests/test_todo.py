@@ -126,7 +126,14 @@ class TodoCommandTests(unittest.IsolatedAsyncioTestCase):
             payload = view.to_components()
             rows = [item for item in payload[0]["components"] if item["type"] == 1]
             self.assertTrue(rows)
-            self.assertTrue(all(len(row["components"]) == 3 for row in rows))
+            self.assertTrue(
+                all(
+                    len(row["components"]) == 3
+                    for row in rows
+                    if row["components"][0]["label"] in ("完成", "已完成")
+                )
+            )
+            self.assertTrue(any(row["components"][0]["label"] == "新增待辦" for row in rows))
             self.assertTrue(
                 all(button["type"] == 2 for row in rows for button in row["components"])
             )
@@ -137,7 +144,7 @@ class TodoCommandTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.list_tasks.callback(self.cog, self.interaction)
         view = self.interaction.followup.send.call_args.kwargs["view"]
         assert_card(self, view)
-        self.assertIn("空空", card_title(view))
+        self.assertIn("還沒有", card_text(view))
 
     async def test_clear_messages_keeps_todos(self):
         task = self.cog.store.add("清理後繼續做")

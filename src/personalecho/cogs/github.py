@@ -70,16 +70,8 @@ class GitHubSubscriptions(
     async def list_repos(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(thinking=True)
         repos = self.subscriptions.repos()
-        if not repos:
-            view = reply_view(
-                "GitHub · 尚未訂閱",
-                "想追蹤哪個專案？用 `/github add` 告訴我吧！\n連結格式：https://github.com/owner/repo",
-            )
-            await interaction.followup.send(view=view)
-            return
-
-        for offset in range(0, len(repos), SUBSCRIPTIONS_PER_PAGE):
-            await interaction.followup.send(view=subscriptions_view(repos, offset))
+        for offset in range(0, max(1, len(repos)), SUBSCRIPTIONS_PER_PAGE):
+            await interaction.followup.send(view=subscriptions_view(repos, offset, self.bot))
 
     @app_commands.describe(repo="owner/repo 或完整連結；留空則使用下拉選單")
     @app_commands.command(name="remove", description="取消 Repository 訂閱")
@@ -89,7 +81,7 @@ class GitHubSubscriptions(
             repos = self.subscriptions.repos()
             if not repos:
                 await interaction.followup.send(
-                    view=reply_view("目前沒有訂閱", "清單還是空的！想追蹤專案就用 `/github add`。")
+                    view=reply_view("目前沒有訂閱", "清單還是空的，可從訂閱管理新增專案。")
                 )
                 return
             for offset in range(0, len(repos), 25):

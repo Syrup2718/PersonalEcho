@@ -30,7 +30,7 @@ class DailyProgressView(discord.ui.LayoutView):
         summary = (
             f"完成 **{report.completed} / {report.total}** 次 · 完成率 **{report.rate:.0%}**"
             if report.total
-            else "還沒有統計資料，用 `/daily add` 開始記錄吧！"
+            else "還沒有統計資料，先新增一件每日任務吧！"
         )
         card = discord.ui.Container(
             discord.ui.TextDisplay(
@@ -59,11 +59,12 @@ class DailyProgressView(discord.ui.LayoutView):
             )
             button.callback = partial(self.switch_period, period=period)
             row.add_item(button)
+        refresh = discord.ui.Button(label="重新整理", emoji="🔄")
+        refresh.callback = partial(self.switch_period, period=report.period)
+        row.add_item(refresh)
         card.add_item(row)
         since = f"統計自 {report.tracked_from.isoformat()} · " if report.tracked_from else ""
-        card.add_item(
-            discord.ui.TextDisplay(f"-# {since}切換按鈕 3 分鐘內有效 · `/daily progress` 重新整理")
-        )
+        card.add_item(discord.ui.TextDisplay(f"-# {since}按鈕 3 分鐘內有效"))
         self.add_item(card)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -74,7 +75,7 @@ class DailyProgressView(discord.ui.LayoutView):
         async with self.lock:
             if self.closed:
                 await interaction.followup.send(
-                    view=reply_view("圖表已更新", "用 `/daily progress` 取得最新進度吧！")
+                    view=reply_view("圖表已更新", "請點主畫面的「進度圖」取得最新進度。")
                 )
                 return
             report = self.store.progress(period)

@@ -11,7 +11,9 @@ import discord
 from ...services.daily import TAIPEI
 from ...services.messages import CARD_IDS
 from ...services.todos import Todo, Todos
+from ..actions import form_button
 from ..cards import ACCENT_COLOUR, progress_meter, reply_view
+from ..forms import TodoAddModal
 from .deadline import DeadlineView
 
 if TYPE_CHECKING:
@@ -80,7 +82,7 @@ class TodoListView(discord.ui.LayoutView):
             accent_colour=ACCENT_COLOUR,
         )
         if not tasks:
-            card.add_item(discord.ui.TextDisplay("還沒有待辦，用 `/todo add` 記下一件事吧。"))
+            card.add_item(discord.ui.TextDisplay("還沒有待辦，記下一件事吧。"))
         for index, task in enumerate(tasks[offset : offset + TODOS_PER_PAGE]):
             if index:
                 card.add_item(discord.ui.Separator())
@@ -112,8 +114,8 @@ class TodoListView(discord.ui.LayoutView):
         card.add_item(discord.ui.Separator())
         if permanent:
             card.id = CARD_IDS["todo"]
+        row = discord.ui.ActionRow(form_button(bot, "新增待辦", TodoAddModal, emoji="➕"))
         if permanent and len(tasks) > TODOS_PER_PAGE:
-            row = discord.ui.ActionRow()
             for label, page, disabled in (
                 ("上一頁", max(0, offset - TODOS_PER_PAGE), offset == 0),
                 ("下一頁", offset + TODOS_PER_PAGE, offset + TODOS_PER_PAGE >= len(tasks)),
@@ -121,8 +123,7 @@ class TodoListView(discord.ui.LayoutView):
                 button = discord.ui.Button(label=label, disabled=disabled)
                 button.callback = partial(self.change_page, offset=page)
                 row.add_item(button)
-            card.add_item(row)
-        card.add_item(discord.ui.TextDisplay("`/todo add`　再記一件事"))
+        card.add_item(row)
         card.add_item(
             discord.ui.TextDisplay(
                 (
@@ -145,7 +146,7 @@ class TodoListView(discord.ui.LayoutView):
     async def open_deadline(self, interaction: discord.Interaction, *, task_id: int) -> None:
         task = next((task for task in self.store.list_tasks() if task.id == task_id), None)
         if task is None:
-            raise ValueError("這件待辦已被刪除，請重新開啟 `/todo list`。")
+            raise ValueError("這件待辦已被刪除，請回到待辦清單查看。")
         view = DeadlineView(self.bot, self.store, task)
         try:
             await interaction.response.send_message(view=view)
@@ -161,7 +162,7 @@ class TodoListView(discord.ui.LayoutView):
         async with self.lock:
             if self.closed:
                 await interaction.followup.send(
-                    view=reply_view("清單已更新", "用 `/todo list` 看看最新待辦吧！")
+                    view=reply_view("清單已更新", "請回到主畫面查看最新待辦。")
                 )
                 return
             if remove:
@@ -178,7 +179,7 @@ class TodoListView(discord.ui.LayoutView):
                 view = TodoListView(self.bot, self.store, tasks, offset)
                 view.message = interaction.message
             else:
-                view = reply_view("待辦清單空空的！", "有新事情就用 `/todo add` 告訴我吧。")
+                view = reply_view("待辦清單空空的！", "有新事情可按主畫面的「新增待辦」。")
             self.closed = True
             self.stop()
             try:

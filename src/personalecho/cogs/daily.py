@@ -80,12 +80,7 @@ class DailyCog(
             return
         day = self.store.today()
         tasks = self.store.list_tasks(day)
-        if not tasks:
-            await interaction.followup.send(
-                view=reply_view("還沒有每日任務", "用 `/daily add`，一起養成一個小習慣吧！")
-            )
-            return
-        for offset in range(0, len(tasks), DAILY_PER_PAGE):
+        for offset in range(0, max(1, len(tasks)), DAILY_PER_PAGE):
             view = DailyListView(self.bot, self.store, tasks, day, offset)
             try:
                 view.message = await interaction.followup.send(view=view, wait=True)
@@ -105,9 +100,7 @@ class DailyCog(
         await interaction.followup.send(
             view=reply_view(
                 "今天又完成一件事！" if found else "找不到這件每日任務",
-                f"**#{task_id}** 已勾選，明天繼續！"
-                if found
-                else "用 `/daily list` 看看任務編號吧。",
+                f"**#{task_id}** 已勾選，明天繼續！" if found else "請回到每日任務清單查看。",
             )
         )
 
@@ -127,7 +120,7 @@ class DailyCog(
                 else "找不到這件每日任務",
                 f"**#{task_id}** · {discord.utils.escape_markdown(text.strip())}"
                 if found and text.strip()
-                else "用 `/daily list` 查看今天的任務。",
+                else "請回到每日任務清單查看。",
             )
         )
 
@@ -143,9 +136,9 @@ class DailyCog(
         await interaction.followup.send(
             view=reply_view(
                 "這件事先不重複囉！" if found else "找不到這件每日任務",
-                f"**#{task_id}** 已停止，過去的備註仍可用 `/daily history` 查看。"
+                f"**#{task_id}** 已停止，過去的備註仍保留在歷史紀錄。"
                 if found
-                else "用 `/daily list` 看看任務編號吧。",
+                else "請回到每日任務清單查看。",
             )
         )
 

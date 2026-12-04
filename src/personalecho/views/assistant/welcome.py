@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 import discord
 
 from ...services.messages import CARD_IDS
-from ..cards import card_view, reply_view
+from ..actions import action_button, invoke
+from ..cards import card_view
 
 if TYPE_CHECKING:
     from ...bot import PersonalEcho
@@ -32,14 +33,10 @@ def welcome_view(
         ),
         discord.ui.TextDisplay("### 有需要的話儘管說出來哦！"),
         discord.ui.Separator(),
-        discord.ui.TextDisplay(
-            "`/github add`　訂閱專案\n"
-            "`/help`　查看全部指令"
-        ),
     ]
     # fmt: on
     if cleanup_incomplete:
-        items.append(discord.ui.TextDisplay("部分舊訊息未清除，可用 `/clear` 重試。"))
+        items.append(discord.ui.TextDisplay("部分舊訊息未清除，可點「清理訊息」重試。"))
     return card_view(*items)
 
 
@@ -67,6 +64,21 @@ class WelcomeView(discord.ui.LayoutView):
             button.callback = partial(self.open_feature, group=group, name=name)
             row.add_item(button)
         card.add_item(row)
+        card.add_item(
+            discord.ui.ActionRow(
+                action_button(
+                    bot,
+                    "GitHub 訂閱",
+                    group="github",
+                    name="list",
+                    emoji="📌",
+                    custom_id="welcome:github:list",
+                ),
+                action_button(
+                    bot, "清理訊息", name="clear", emoji="🧹", custom_id="welcome:assistant:clear"
+                ),
+            )
+        )
         self.add_item(card)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -75,15 +87,7 @@ class WelcomeView(discord.ui.LayoutView):
     async def open_feature(
         self, interaction: discord.Interaction, *, group: str | None, name: str
     ) -> None:
-        command = self.bot.tree.get_command(group or name)
-        if command is not None and group is not None:
-            command = command.get_command(name)
-        if command is None:
-            await interaction.response.send_message(
-                view=reply_view("功能暫時無法使用", "稍後再試，或用 `/help` 查看指令。")
-            )
-            return
-        await command.callback(command.binding, interaction)
+        await invoke(self.bot, interaction, group=group, name=name)
 
     async def on_error(
         self, interaction: discord.Interaction, error: Exception, item: discord.ui.Item

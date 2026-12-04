@@ -13,6 +13,7 @@ from personalecho.bot import PersonalEcho
 from personalecho.charts.daily import render_history
 from personalecho.cogs.assistant import Assistant
 from personalecho.cogs.daily import DailyCog
+from personalecho.cogs.github import GitHubSubscriptions
 from personalecho.cogs.todo import TodoCog
 from personalecho.services.daily import DailyEntry
 from personalecho.views.assistant.help import HELP_PAGES, HelpView
@@ -33,6 +34,9 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
         with patch("personalecho.cogs.daily.Path.cwd", return_value=Path(self.temp.name)):
             await self.bot.add_cog(DailyCog(self.bot))
             await self.bot.add_cog(TodoCog(self.bot))
+        github = GitHubSubscriptions(self.bot)
+        with patch.object(github, "cog_load", new=AsyncMock()):
+            await self.bot.add_cog(github)
         self.interaction = SimpleNamespace(
             user=SimpleNamespace(id=123),
             channel=Mock(spec=discord.DMChannel),
@@ -60,6 +64,8 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
             self.bot.tree.get_command("daily").get_command("list"),
             self.bot.tree.get_command("daily").get_command("progress"),
             self.bot.tree.get_command("help"),
+            self.bot.tree.get_command("github").get_command("list"),
+            self.bot.tree.get_command("clear"),
         ]
         buttons = [item for item in view.walk_children() if isinstance(item, discord.ui.Button)]
         for command, button in zip(commands, buttons, strict=True):
@@ -73,10 +79,8 @@ class NavigationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await view.interaction_check(self.interaction))
         self.interaction.channel = Mock(spec=discord.DMChannel)
         self.assertTrue(await view.interaction_check(self.interaction))
-        await view.open_feature(self.interaction, group="missing", name="list")
-        self.assertIn(
-            "無法使用", card_text(self.interaction.response.send_message.call_args.kwargs["view"])
-        )
+        with self.assertRaises(ValueError):
+            await view.open_feature(self.interaction, group="missing", name="list")
         view.stop()
 
     async def test_help_selection_updates_same_card_and_times_out(self):

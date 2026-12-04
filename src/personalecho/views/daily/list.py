@@ -10,7 +10,10 @@ import discord
 
 from ...services.daily import DailyTask, DailyTasks
 from ...services.messages import CARD_IDS
+from ..actions import action_button, form_button
 from ..cards import ACCENT_COLOUR, progress_meter, reply_view
+from ..forms import DailyAddModal, DailyNoteModal
+from .records import open_records
 
 if TYPE_CHECKING:
     from ...bot import PersonalEcho
@@ -63,7 +66,7 @@ class DailyListView(discord.ui.LayoutView):
             accent_colour=ACCENT_COLOUR,
         )
         if not tasks:
-            card.add_item(discord.ui.TextDisplay("還沒有每日任務，用 `/daily add` 開始吧。"))
+            card.add_item(discord.ui.TextDisplay("還沒有每日任務，先加一件小習慣吧。"))
         for index, task in enumerate(tasks[offset : offset + DAILY_PER_PAGE]):
             if index:
                 card.add_item(discord.ui.Separator())
@@ -77,13 +80,30 @@ class DailyListView(discord.ui.LayoutView):
                 style=discord.ButtonStyle.secondary if task.done else discord.ButtonStyle.primary,
             )
             check.callback = partial(self.check_task, task_id=task.id, done=not task.done)
-            card.add_item(discord.ui.ActionRow(check))
+            note = discord.ui.Button(label="備註")
+            note.callback = partial(self.open_note, task_id=task.id)
+            record = action_button(
+                bot, "紀錄", group="daily", name="history", parameters={"task_id": task.id}
+            )
+            stop = action_button(
+                bot, "停止", group="daily", name="remove", parameters={"task_id": task.id}
+            )
+            card.add_item(discord.ui.ActionRow(check, note, record, stop))
         card.add_item(discord.ui.Separator())
         reminder_button = discord.ui.Button(label="提醒設定", emoji="🔔")
         reminder_button.callback = self.open_reminder
         progress_button = discord.ui.Button(label="進度圖", emoji="📊")
         progress_button.callback = self.open_progress
-        card.add_item(discord.ui.ActionRow(progress_button, reminder_button))
+        records = discord.ui.Button(label="歷史紀錄", emoji="📒")
+        records.callback = partial(open_records, bot)
+        card.add_item(
+            discord.ui.ActionRow(
+                form_button(bot, "新增任務", DailyAddModal, emoji="➕"),
+                progress_button,
+                reminder_button,
+                records,
+            )
+        )
         if permanent:
             card.id = CARD_IDS["daily"]
         if permanent and len(tasks) > DAILY_PER_PAGE:
@@ -96,12 +116,6 @@ class DailyListView(discord.ui.LayoutView):
                 button.callback = partial(self.change_page, offset=page)
                 row.add_item(button)
             card.add_item(row)
-        # fmt: off
-        card.add_item(discord.ui.TextDisplay(
-            "`/daily add`　新增　`/daily note`　備註\n"
-            "`/daily history`　過去紀錄"
-        ))
-        # fmt: on
         card.add_item(
             discord.ui.TextDisplay(
                 (
@@ -123,7 +137,7 @@ class DailyListView(discord.ui.LayoutView):
                 await self.bot.refresh_dashboard(kind="daily")
                 return False
             await interaction.response.send_message(
-                view=reply_view("新的一天開始囉！", "重新開啟 `/daily list`，再記錄今天的進度吧。")
+                view=reply_view("新的一天開始囉！", "請回到主畫面，再記錄今天的進度吧。")
             )
             return False
         return True
@@ -132,16 +146,24 @@ class DailyListView(discord.ui.LayoutView):
         await interaction.response.defer()
         await self.bot.refresh_dashboard(kind="daily", offset=offset)
 
+    async def open_note(self, interaction: discord.Interaction, *, task_id: int) -> None:
+        task = next((task for task in self.store.list_tasks(self.day) if task.id == task_id), None)
+        if task is None:
+            raise ValueError("這件每日任務已停止，請回主畫面查看。")
+        await interaction.response.send_modal(
+            DailyNoteModal(self.bot, task_id, self.day, task.note)
+        )
+
     async def open_reminder(self, interaction: discord.Interaction) -> None:
         cog = self.bot.get_cog("DailyCog")
         if cog is None:
-            raise ValueError("功能暫時無法使用，請重新開啟 `/daily reminder`。")
+            raise ValueError("功能暫時無法使用，請稍後再試。")
         await cog.reminder.callback(cog, interaction)
 
     async def open_progress(self, interaction: discord.Interaction) -> None:
         cog = self.bot.get_cog("DailyCog")
         if cog is None:
-            raise ValueError("功能暫時無法使用，請重新開啟 `/daily progress`。")
+            raise ValueError("功能暫時無法使用，請稍後再試。")
         await cog.progress.callback(cog, interaction)
 
     async def check_task(
@@ -151,7 +173,7 @@ class DailyListView(discord.ui.LayoutView):
         async with self.lock:
             if self.closed:
                 await interaction.followup.send(
-                    view=reply_view("清單已更新", "用 `/daily list` 看看最新進度吧！")
+                    view=reply_view("清單已更新", "請回到主畫面查看最新進度。")
                 )
                 return
             self.store.set_done(task_id, self.day, done)
@@ -165,7 +187,7 @@ class DailyListView(discord.ui.LayoutView):
                 view = DailyListView(self.bot, self.store, tasks, self.day, offset)
                 view.message = interaction.message
             else:
-                view = reply_view("還沒有每日任務", "用 `/daily add`，一起養成一個小習慣吧！")
+                view = reply_view("還沒有每日任務", "按主畫面的「新增任務」，一起養成小習慣吧！")
             self.closed = True
             self.stop()
             try:
