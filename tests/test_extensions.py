@@ -18,10 +18,15 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsInstance(bot, commands.Bot)
 
                     async def sync():
-                        self.assertEqual({command.name for command in bot.tree.get_commands()}, {"clear", "github"})
+                        self.assertEqual(
+                            {command.name for command in bot.tree.get_commands()},
+                            {"help", "clear", "github"},
+                        )
                         return []
 
-                    with patch.object(bot.tree, "sync", new=AsyncMock(side_effect=sync)) as synchronize:
+                    with patch.object(
+                        bot.tree, "sync", new=AsyncMock(side_effect=sync)
+                    ) as synchronize:
                         await bot.setup_hook()
                         synchronize.assert_awaited_once()
 
@@ -29,8 +34,12 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                     github = bot.get_cog("GitHubSubscriptions")
                     self.assertIsInstance(assistant, commands.Cog)
                     self.assertIsInstance(github, commands.GroupCog)
-                    self.assertEqual(set(bot.extensions), {"personalecho.cogs.assistant", "personalecho.cogs.github"})
+                    self.assertEqual(
+                        set(bot.extensions),
+                        {"personalecho.cogs.assistant", "personalecho.cogs.github"},
+                    )
                     self.assertIs(bot.tree.get_command("clear").binding, assistant)
+                    self.assertIs(bot.tree.get_command("help").binding, assistant)
                     group = bot.tree.get_command("github")
                     self.assertIs(group.get_command("add").binding, github)
                     self.assertEqual(group.to_dict(bot.tree)["contexts"], [1])
@@ -39,7 +48,9 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
 
                     connection = github.subscriptions.db
                     with connection:
-                        connection.execute("INSERT INTO subscriptions VALUES ('owner/repo', 100, 100)")
+                        connection.execute(
+                            "INSERT INTO subscriptions VALUES ('owner/repo', 100, 100)"
+                        )
                         connection.execute("INSERT INTO delivered VALUES ('owner/repo', 42)")
                     session, polling = github.session, github.check_issues.get_task()
                     await bot.reload_extension("personalecho.cogs.github")
@@ -51,8 +62,15 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                     reloaded = bot.get_cog("GitHubSubscriptions")
                     self.assertIsNot(reloaded, github)
                     self.assertEqual(reloaded.subscriptions.repos(), ["owner/repo"])
-                    self.assertEqual(reloaded.subscriptions.db.execute("SELECT issue FROM delivered").fetchone()[0], 42)
-                    self.assertIs(bot.tree.get_command("github").get_command("list").binding, reloaded)
+                    self.assertEqual(
+                        reloaded.subscriptions.db.execute("SELECT issue FROM delivered").fetchone()[
+                            0
+                        ],
+                        42,
+                    )
+                    self.assertIs(
+                        bot.tree.get_command("github").get_command("list").binding, reloaded
+                    )
                     final_session = reloaded.session
                     final_polling = reloaded.check_issues.get_task()
                     startup = assistant.startup_task
@@ -62,14 +80,21 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(dict(bot.extensions), {})
                 self.assertIsNone(bot.tree.get_command("github"))
                 self.assertIsNone(bot.tree.get_command("clear"))
-                with closing(sqlite3.connect(Path(folder) / "data" / "subscriptions.sqlite3")) as saved:
-                    self.assertEqual(saved.execute("SELECT repo FROM subscriptions").fetchone()[0], "owner/repo")
+                self.assertIsNone(bot.tree.get_command("help"))
+                with closing(
+                    sqlite3.connect(Path(folder) / "data" / "subscriptions.sqlite3")
+                ) as saved:
+                    self.assertEqual(
+                        saved.execute("SELECT repo FROM subscriptions").fetchone()[0], "owner/repo"
+                    )
 
     async def test_sync_failure_still_closes_loaded_extensions(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch("personalecho.cogs.github.Path.cwd", return_value=Path(folder)):
                 async with PersonalEcho(123) as bot:
-                    with patch.object(bot.tree, "sync", side_effect=RuntimeError("sync unavailable")):
+                    with patch.object(
+                        bot.tree, "sync", side_effect=RuntimeError("sync unavailable")
+                    ):
                         with self.assertRaises(RuntimeError):
                             await bot.setup_hook()
                     github = bot.get_cog("GitHubSubscriptions")

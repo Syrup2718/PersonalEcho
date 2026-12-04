@@ -1,0 +1,108 @@
+# PersonalEcho 開發規範
+
+## 專案定位
+
+Python 3.12+ 的 Discord 私訊助理，以 discord.py、uv 與 SQLite 實作。目前提供 GitHub 新 Issue 訂閱、通知、歡迎卡片及訊息清理，尚未接入 AI。
+
+修改前先讀相關程式、呼叫端與測試，保留使用者已有的修改。以最小完整變更解決需求，不預建未使用的抽象、設定或服務。
+
+## 官方文件
+
+涉及 Discord 行為、元件限制或生命週期時，先核對目前安裝版本及官方文件，不把傳統 Embed 的限制當成整個 Discord 平台的限制。
+
+- [discord.py 官方文件](https://discordpy.readthedocs.io/en/stable/)
+- [Cogs](https://discordpy.readthedocs.io/en/stable/ext/commands/cogs.html)
+- [Extensions](https://discordpy.readthedocs.io/en/stable/ext/commands/extensions.html)
+- [Interactions 與 Components V2](https://discordpy.readthedocs.io/en/stable/interactions/api.html)
+- [背景任務](https://discordpy.readthedocs.io/en/stable/ext/tasks/index.html)
+
+官方提供功能組織方式，沒有強制唯一的目錄名稱；以下是本專案採用的分工。
+
+## 架構分工
+
+| 位置 | 責任 |
+| --- | --- |
+| `src/personalecho/__main__.py` | 載入設定、設定日誌、啟動 Bot |
+| `config.py` | `.env` 及環境變數的讀取與驗證 |
+| `bot.py` | `commands.Bot`、Extension 載入、Slash 指令同步 |
+| `tree.py` | 指令共用權限檢查與錯誤回覆 |
+| `cogs/assistant.py` | 私訊回覆、`/help`、`/clear`、啟動清理與歡迎訊息 |
+| `cogs/github.py` | `/github` 指令群組、定期檢查與主動通知 |
+| `services/` | GitHub API、SQLite 訂閱與通知進度、訊息清理 |
+| `views/` | 共用卡片、歡迎畫面、訂閱清單、Issue 通知與下拉選單 |
+| `assets/` | 隨套件提供的圖片 |
+| `tests/` | 功能、權限、元件資料與 Extension 生命週期測試 |
+
+新增獨立功能時使用 Cog，提供 `async setup(bot)`，並在 `bot.py` 的 `setup_hook()` 明確載入 Extension。不要把新功能塞進共用 CommandTree。
+
+## Discord 寫法
+
+- Slash 指令以 `app_commands.command` 宣告；相關子指令使用 `GroupCog`。
+- 說明入口是 `/help`，不新增或恢復 `!help`。既有 `!ping` 由私訊 listener 處理。
+- 指令只供設定的 owner 在 Bot 私訊使用；元件回呼也必須經過權限檢查。
+- 回覆使用一般訊息，不啟用 `ephemeral`。保留 `AllowedMentions.none()`。
+- 耗時指令先 `defer()`，再使用 followup 或更新原回覆；不要重複送出首次 interaction response。
+- 同步指令放在 `setup_hook()`。不要在其中直接等待 Gateway ready；需要 ready 的工作由背景任務等待。
+- 任務、HTTP session、資料庫由所屬 Cog 管理，在 `cog_unload()` 取消並等待任務、釋放資源。
+- 不在可能重複觸發的 `on_ready` 反覆啟動任務或清空訊息。
+
+## 介面與文案
+
+所有介面統一使用 Components V2，回傳 `discord.ui.LayoutView`，以 `view=` 傳送與更新；不混用 `embed=`、`embeds=` 或傳統文字 content。
+
+- `views/cards.py` 的 `card_view()` 建立單一 `Container`；簡短提示使用 `reply_view()`。
+- 每則回覆的所有可見內容必須放在同一個 `Container` 內，包含標題、說明、圖片、頁碼、按鈕及下拉選單。選單以 `ActionRow` 放進容器，不放在卡片外。
+- 清單、歡迎頁、通知等完整畫面，直接排列 `TextDisplay`、`Separator`、`MediaGallery`、`ActionRow` 等元件，放在對應的 `views/` 模組。
+- 歡迎卡片的圖片位於文字上方，同一外框、同一則訊息。
+- 標題醒目、內容清楚、間距一致。語氣活潑親切但簡短，少量圖示即可，不加多餘裝飾或說明。
+- 保留使用者自訂的歡迎文案與 `ASSISTANT_NAME`；名稱顯示在訊息內，不自動改 Discord 帳號名稱。
+- 訂閱清單每頁 5 筆，下拉選單每頁最多 25 筆；注意 Components V2 的總文字及元件數上限。
+- 多行文案必須維持「畫面一行、原始碼一行」，不合併成塞滿 `\n` 的單一長字串。
+
+```python
+# fmt: off
+items = [
+    discord.ui.TextDisplay(
+        "`/github add`　開始追蹤\n"
+        "`/github list`　看看訂閱\n"
+        "`/help`　我能幫什麼忙？"
+    ),
+]
+# fmt: on
+```
+
+Ruff 的格式保護要涵蓋完整陳述式，例如上面的 `items = [...]`；只在 list 內單一元素旁加註解可能無效。保護範圍保持最小。
+
+## 必須保留的行為
+
+- 每次啟動先刪除 Bot 舊私訊，再發送歡迎卡片；你的訊息與訂閱資料保留。
+- `/clear` 刪除 Bot 回覆、通知和舊選單，保留目前的歡迎卡片；不重設通知進度。
+- 只通知訂閱後新建立的 Issue，排除 PR，不因留言或編輯通知；每 5 分鐘檢查。
+- 成功通知後才寫入紀錄；傳送或分頁失敗時保留可重試的進度。
+- 取消訂閱接受完整 GitHub URL、`owner/repo`，或透過下拉選單操作。選單 3 分鐘後失效。
+- 訂閱及通知紀錄使用原本的 `data/subscriptions.sqlite3`。變更資料結構時要處理既有資料，不可直接刪除重建。
+- 不記錄 Token、私訊全文或可能含敏感資料的完整 HTTP 錯誤；日誌保留錯誤類型、狀態碼等必要資訊。
+
+## Python 風格
+
+- 4 空格縮排、雙引號、UTF-8、LF；換行目標為 100 字元。
+- 函式與變數用 `snake_case`，類別用 `PascalCase`，常數用 `UPPER_SNAKE_CASE`。
+- 正式程式的函式標註參數與回傳型別。跨層型別引用使用 `TYPE_CHECKING`，避免循環 import。
+- 自己的 Bot 參數與屬性統一命名為 `bot`；框架既有的 `CommandTree.client` 保持原樣。
+- 使用 Ruff 整理 import 與格式，遵守文案區塊的格式保護。
+- 不加入只轉呼叫一次的包裝、未使用的選項或不必要的依賴。
+
+## 驗證與交付
+
+在專案根目錄執行：
+
+```powershell
+uv sync --locked
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked python -m unittest discover -s tests -v
+```
+
+測試使用 Mock 與暫存資料庫，不依賴真實 Token，也不刪除真實 Discord 訊息。新邏輯補上針對行為的測試；純文字或排版修改不新增只映照實作的測試。
+
+變更功能、設定或啟動方式時更新 README；變更開發規則時更新本檔。回覆應簡短，說明改動、驗證與未實測的部分；不要把離線測試通過說成 Discord 實機驗證完成。

@@ -25,6 +25,8 @@ def load_config() -> Config:
     if len(assistant_name) > 32 or not assistant_name.isprintable():
         raise ValueError("ASSISTANT_NAME 請使用 1～32 個可顯示字元，不可換行。")
     return Config(
-        token=token, owner_id=int(owner_id),
-        github_token=os.environ.get("GITHUB_TOKEN", "").strip(), assistant_name=assistant_name,
+        token=token,
+        owner_id=int(owner_id),
+        github_token=os.environ.get("GITHUB_TOKEN", "").strip(),
+        assistant_name=assistant_name,
     )

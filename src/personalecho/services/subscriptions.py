@@ -1,6 +1,7 @@
 import asyncio
 import sqlite3
 import time
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from .github import GitHub, parse_repo
 
 
 class Subscriptions:
-    def __init__(self, path: Path, github: GitHub):
+    def __init__(self, path: Path, github: GitHub) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.execute("PRAGMA foreign_keys = ON")
@@ -37,7 +38,9 @@ class Subscriptions:
             if not info.get("has_issues", False):
                 raise ValueError("這個 Repository 沒有啟用 Issues。")
             with self.db:
-                self.db.execute("INSERT INTO subscriptions VALUES (?, ?, ?)", (repo, started, started))
+                self.db.execute(
+                    "INSERT INTO subscriptions VALUES (?, ?, ?)", (repo, started, started)
+                )
             return repo, True
 
     async def remove(self, url: str) -> tuple[str, bool]:
@@ -47,9 +50,11 @@ class Subscriptions:
                 result = self.db.execute("DELETE FROM subscriptions WHERE repo = ?", (repo,))
             return repo, result.rowcount > 0
 
-    async def poll_repo(self, repo: str, notify):
+    async def poll_repo(self, repo: str, notify: Callable[[str, dict], Awaitable[None]]) -> None:
         async with self.lock:
-            row = self.db.execute("SELECT started, cursor FROM subscriptions WHERE repo = ?", (repo,)).fetchone()
+            row = self.db.execute(
+                "SELECT started, cursor FROM subscriptions WHERE repo = ?", (repo,)
+            ).fetchone()
             if row is None:
                 return
             started, cursor = row
@@ -58,11 +63,15 @@ class Subscriptions:
                 created = datetime.fromisoformat(issue["created_at"]).timestamp()
                 if not started < created <= cutoff:
                     continue
-                if self.db.execute("SELECT 1 FROM delivered WHERE repo = ? AND issue = ?", (repo, issue["id"])).fetchone():
+                if self.db.execute(
+                    "SELECT 1 FROM delivered WHERE repo = ? AND issue = ?", (repo, issue["id"])
+                ).fetchone():
                     continue
                 await notify(repo, issue)
                 # shortcut: 送出後、寫入前當機可能重複通知；需要嚴格去重時加入 Discord 訊息對帳。
                 with self.db:
                     self.db.execute("INSERT INTO delivered VALUES (?, ?)", (repo, issue["id"]))
             with self.db:
-                self.db.execute("UPDATE subscriptions SET cursor = ? WHERE repo = ?", (cutoff, repo))
+                self.db.execute(
+                    "UPDATE subscriptions SET cursor = ? WHERE repo = ?", (cutoff, repo)
+                )
