@@ -35,6 +35,8 @@ class PersonalEcho(commands.Bot):
     async def setup_hook(self) -> None:
         await self.load_extension("personalecho.cogs.assistant")
         await self.load_extension("personalecho.cogs.github")
+        await self.load_extension("personalecho.cogs.todo")
+        await self.load_extension("personalecho.cogs.daily")
         await self.tree.sync()
 
     async def on_ready(self) -> None:

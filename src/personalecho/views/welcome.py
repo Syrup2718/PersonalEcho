@@ -27,6 +27,9 @@ def welcome_view(
         discord.ui.TextDisplay(
             "`/github add`　開始追蹤\n"
             "`/github list`　看看訂閱\n"
+            "`/todo list`　整理待辦\n"
+            "`/daily list`　每天的小任務\n"
+            "`/daily progress`　看看週月進度\n"
             "`/help`　我能幫什麼忙？"
         ),
     ]

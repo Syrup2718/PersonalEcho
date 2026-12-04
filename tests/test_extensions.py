@@ -20,7 +20,7 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                     async def sync():
                         self.assertEqual(
                             {command.name for command in bot.tree.get_commands()},
-                            {"help", "clear", "github"},
+                            {"help", "clear", "github", "todo", "daily"},
                         )
                         return []
 
@@ -36,7 +36,12 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsInstance(github, commands.GroupCog)
                     self.assertEqual(
                         set(bot.extensions),
-                        {"personalecho.cogs.assistant", "personalecho.cogs.github"},
+                        {
+                            "personalecho.cogs.assistant",
+                            "personalecho.cogs.github",
+                            "personalecho.cogs.todo",
+                            "personalecho.cogs.daily",
+                        },
                     )
                     self.assertIs(bot.tree.get_command("clear").binding, assistant)
                     self.assertIs(bot.tree.get_command("help").binding, assistant)
@@ -45,6 +50,30 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(group.to_dict(bot.tree)["contexts"], [1])
                     self.assertIn(("on_message", assistant.on_message), assistant.get_listeners())
                     self.assertFalse(bot.chat_ready.is_set())
+                    todos = bot.get_cog("TodoCog")
+                    task = todos.store.add("重啟後繼續做")
+                    todos.store.complete(task.id)
+                    todo_connection = todos.store.db
+                    await bot.reload_extension("personalecho.cogs.todo")
+                    with self.assertRaises(sqlite3.ProgrammingError):
+                        todo_connection.execute("SELECT 1")
+                    reloaded_todos = bot.get_cog("TodoCog")
+                    self.assertEqual(reloaded_todos.store.list_tasks()[0].text, task.text)
+                    self.assertTrue(reloaded_todos.store.list_tasks()[0].done)
+                    final_todo_connection = reloaded_todos.store.db
+                    daily = bot.get_cog("DailyCog")
+                    daily_task = daily.store.add("每天閱讀")
+                    day = daily.store.today()
+                    daily.store.set_note(daily_task.id, day, "第 10 頁")
+                    daily.store.set_done(daily_task.id, day, True)
+                    daily_connection = daily.store.db
+                    await bot.reload_extension("personalecho.cogs.daily")
+                    with self.assertRaises(sqlite3.ProgrammingError):
+                        daily_connection.execute("SELECT 1")
+                    reloaded_daily = bot.get_cog("DailyCog")
+                    self.assertEqual(reloaded_daily.store.list_tasks(day)[0].note, "第 10 頁")
+                    self.assertTrue(reloaded_daily.store.list_tasks(day)[0].done)
+                    final_daily_connection = reloaded_daily.store.db
 
                     connection = github.subscriptions.db
                     with connection:
@@ -81,6 +110,12 @@ class ExtensionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(bot.tree.get_command("github"))
                 self.assertIsNone(bot.tree.get_command("clear"))
                 self.assertIsNone(bot.tree.get_command("help"))
+                self.assertIsNone(bot.tree.get_command("todo"))
+                self.assertIsNone(bot.tree.get_command("daily"))
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    final_daily_connection.execute("SELECT 1")
+                with self.assertRaises(sqlite3.ProgrammingError):
+                    final_todo_connection.execute("SELECT 1")
                 with closing(
                     sqlite3.connect(Path(folder) / "data" / "subscriptions.sqlite3")
                 ) as saved:

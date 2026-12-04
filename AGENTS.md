@@ -2,7 +2,7 @@
 
 ## 專案定位
 
-Python 3.12+ 的 Discord 私訊助理，以 discord.py、uv 與 SQLite 實作。目前提供 GitHub 新 Issue 訂閱、通知、歡迎卡片及訊息清理，尚未接入 AI。
+Python 3.12+ 的 Discord 私訊助理，以 discord.py、uv 與 SQLite 實作。目前提供待辦清單、每日任務、GitHub 新 Issue 訂閱、通知、歡迎卡片及訊息清理，尚未接入 AI。
 
 修改前先讀相關程式、呼叫端與測試，保留使用者已有的修改。以最小完整變更解決需求，不預建未使用的抽象、設定或服務。
 
@@ -27,10 +27,12 @@ Python 3.12+ 的 Discord 私訊助理，以 discord.py、uv 與 SQLite 實作。
 | `bot.py` | `commands.Bot`、Extension 載入、Slash 指令同步 |
 | `tree.py` | 指令共用權限檢查與錯誤回覆 |
 | `cogs/assistant.py` | 私訊回覆、`/help`、`/clear`、啟動清理與歡迎訊息 |
+| `cogs/daily.py` | `/daily` 指令群組、每日任務資料庫生命週期 |
+| `cogs/todo.py` | `/todo` 指令群組、待辦資料庫生命週期 |
 | `cogs/github.py` | `/github` 指令群組、定期檢查與主動通知 |
 | `services/` | GitHub API、SQLite 訂閱與通知進度、訊息清理 |
 | `views/` | 共用卡片、歡迎畫面、訂閱清單、Issue 通知與下拉選單 |
-| `assets/` | 隨套件提供的圖片 |
+| `assets/` | 隨套件提供的圖片、圖表中文字型與其授權 |
 | `tests/` | 功能、權限、元件資料與 Extension 生命週期測試 |
 
 新增獨立功能時使用 Cog，提供 `async setup(bot)`，並在 `bot.py` 的 `setup_hook()` 明確載入 Extension。不要把新功能塞進共用 CommandTree。
@@ -80,6 +82,12 @@ Ruff 的格式保護要涵蓋完整陳述式，例如上面的 `items = [...]`�
 - 只通知訂閱後新建立的 Issue，排除 PR，不因留言或編輯通知；每 5 分鐘檢查。
 - 成功通知後才寫入紀錄；傳送或分頁失敗時保留可重試的進度。
 - 取消訂閱接受完整 GitHub URL、`owner/repo`，或透過下拉選單操作。選單 3 分鐘後失效。
+- 待辦使用 `data/todos.sqlite3`，新增、完成與刪除須保留固定且不重用的編號；已完成項目仍可查詢。`/clear` 及啟動清理不可刪除待辦資料。
+- 待辦清單每頁 5 件，完成與刪除按鈕放在卡片框內，元件回呼必須檢查 owner 權限；逾時停用按鈕，資料變更後重繪目前的卡片。
+- 每日任務使用 `data/daily.sqlite3`，台灣時間 UTC+8 換日；狀態與備註按任務及日期保存，不清空歷史資料。舊卡片跨日後不可寫入紀錄。
+- 每日任務每頁 3 件，備註最多 300 字元，完成與備註互不覆蓋；停止重複採停用方式保留歷史，`/clear` 與啟動清理不可刪除這些資料。
+- `/daily progress` 統計本週或本月；分母只計新增當日至停止當日、且不晚於今天的任務次數。沒有適用任務的日期不顯示為失敗。舊資料保留歷史，缺乏起訖日期時從升級日起統計啟用任務，不猜測歷史分母。
+- 圖表使用 Pillow 與套件內中文字型在本機產生 PNG；只傳入彙總資料，不包含任務文字或備註。SQLite 查詢留在事件迴圈執行緒，繪圖以 `asyncio.to_thread()` 執行。圖片與切換按鈕仍在單一 Container，切換以附件取代舊圖，不累積附件或新增訊息。
 - 訂閱及通知紀錄使用原本的 `data/subscriptions.sqlite3`。變更資料結構時要處理既有資料，不可直接刪除重建。
 - 不記錄 Token、私訊全文或可能含敏感資料的完整 HTTP 錯誤；日誌保留錯誤類型、狀態碼等必要資訊。
 
