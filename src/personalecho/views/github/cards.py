@@ -58,54 +58,30 @@ def issue_view(
     title = issue["title"].strip()
     if len(title) > 300:
         title = title[:299].rstrip() + "…"
-    body = (issue.get("body") or "").strip()
-    truncated = len(body) > 800
-    if truncated:
-        body = body[:799].rstrip() + "…"
     labels = issue.get("labels") or []
-    label_text = " · ".join(
-        f"**{discord.utils.escape_markdown(label['name'][:40])}**" for label in labels[:8]
+    label_text = "  ".join(
+        f"〔{discord.utils.escape_markdown(label['name'][:40])}〕" for label in labels[:8]
     )
     if len(labels) > 8:
         label_text += f" · ＋{len(labels) - 8} 個"
     # fmt: off
     items = [
-        discord.ui.TextDisplay(
-            "-# 專案\n"
-            f"## {repo_link(repo)}"
-        ),
-        discord.ui.TextDisplay(
-            "-# 標籤\n"
-            f"{label_text or '無標籤'}"
-        ),
-        discord.ui.Separator(),
+        discord.ui.TextDisplay(f"📁 **{repo_link(repo)}**"),
         discord.ui.TextDisplay(
             f"-# 新 Issue · #{issue['number']}\n"
             f"## {discord.utils.escape_markdown(title)}"
         ),
+        discord.ui.TextDisplay(f"🏷️ {label_text or '無標籤'}"),
+        discord.ui.Separator(),
         discord.ui.TextDisplay(
-            f"作者 **{discord.utils.escape_markdown(issue['user']['login'])}** · <t:{created}:f>"
+            f"-# {discord.utils.escape_markdown(issue['user']['login'])} · <t:{created}:R>"
         ),
     ]
     # fmt: on
     items.extend(
         [
-            discord.ui.Separator(),
-            discord.ui.TextDisplay(
-                discord.utils.escape_markdown(body) if body else "這則 Issue 沒有提供內文。"
-            ),
-        ]
-    )
-    if truncated:
-        items.append(discord.ui.TextDisplay("-# 內文較長，點選「查看 Issue」閱讀完整內容。"))
-    items.extend(
-        [
-            discord.ui.Separator(),
             discord.ui.ActionRow(
-                discord.ui.Button(label="查看 Issue", emoji="🔎", url=url),
-                discord.ui.Button(
-                    label="專案 Issues", emoji="📁", url=f"https://github.com/{repo}/issues"
-                ),
+                discord.ui.Button(label="查看 Issue", url=url),
             ),
             discord.ui.TextDisplay(
                 f"-# {discord.utils.escape_markdown(assistant_name)} 發現新 Issue"
