@@ -54,12 +54,29 @@ def issue_view(
     repo: str, issue: dict, assistant_name: str = "PersonalEcho"
 ) -> discord.ui.LayoutView:
     url = f"https://github.com/{repo}/issues/{int(issue['number'])}"
+    labels = issue.get("labels", [])
+    label_text = " · ".join(
+        f"**{discord.utils.escape_markdown(label['name'])[:100]}**" for label in labels[:8]
+    )
+    if len(labels) > 8:
+        label_text += f" · ＋{len(labels) - 8} 個"
+    # fmt: off
     items = [
-        discord.ui.TextDisplay(f"### {discord.utils.escape_markdown(repo)} · #{issue['number']}"),
-        discord.ui.TextDisplay(f"## {discord.utils.escape_markdown(issue['title'])[:500]}"),
+        discord.ui.TextDisplay(
+            "-# 專案\n"
+            f"## {repo_link(repo)}"
+        ),
+        discord.ui.TextDisplay(
+            "-# 標籤\n"
+            f"{label_text or '無標籤'}"
+        ),
+        discord.ui.Separator(),
+        discord.ui.TextDisplay(
+            f"-# 新 Issue · #{issue['number']}\n"
+            f"## {discord.utils.escape_markdown(issue['title'])[:500]}"
+        ),
     ]
-    if issue.get("body"):
-        items.append(discord.ui.TextDisplay(discord.utils.escape_markdown(issue["body"])[:800]))
+    # fmt: on
     created = int(datetime.fromisoformat(issue["created_at"]).timestamp())
     items.extend(
         [

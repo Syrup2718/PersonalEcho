@@ -60,9 +60,22 @@ class RepoTests(unittest.IsolatedAsyncioTestCase):
             "https://github.com/owner/repo/issues/1",
             [item.url for item in view.walk_children() if isinstance(item, discord.ui.Button)],
         )
-        self.assertIn("owner/repo · #1", text)
+        self.assertIn("[owner/repo](https://github.com/owner/repo)", text)
+        self.assertIn("新 Issue · #1", text)
+        self.assertIn("無標籤", text)
         self.assertIn("tester", text)
-        self.assertNotIn("Description", card_text(issue_view("owner/repo", issue(body=None))))
+        self.assertNotIn("Description", card_text(issue_view("owner/repo", issue())))
+
+    async def test_issue_labels_are_escaped_and_bounded(self):
+        labels = [{"name": "bug"}, {"name": "needs *review*"}]
+        view = issue_view("owner/repo", issue(labels=labels))
+        assert_card(self, view)
+        self.assertIn("**bug** · **needs \\*review\\***", card_text(view))
+
+        labels = [{"name": "x" * 100} for _ in range(100)]
+        view = issue_view("owner/repo", issue(labels=labels, title="x" * 3000))
+        assert_card(self, view)
+        self.assertIn("＋92 個", card_text(view))
 
 
 class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
