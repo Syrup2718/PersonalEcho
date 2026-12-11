@@ -64,7 +64,7 @@ class RepoTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("新 Issue · #1", text)
         self.assertIn("無標籤", text)
         self.assertIn("tester", text)
-        self.assertNotIn("Description", card_text(issue_view("owner/repo", issue())))
+        self.assertIn("Description", card_text(issue_view("owner/repo", issue())))
 
     async def test_issue_labels_are_escaped_and_bounded(self):
         labels = [{"name": "bug"}, {"name": "needs *review*"}]
@@ -76,6 +76,37 @@ class RepoTests(unittest.IsolatedAsyncioTestCase):
         view = issue_view("owner/repo", issue(labels=labels, title="x" * 3000))
         assert_card(self, view)
         self.assertIn("＋92 個", card_text(view))
+
+    async def test_issue_preview_truncates_before_escaping_and_bounds_labels(self):
+        view = issue_view(
+            "a" * 39 + "/" + "_" * 100,
+            issue(
+                title="*" * 1000,
+                body="*" * 10000,
+                labels=[{"name": "*" * 100} for _ in range(100)],
+            ),
+            "*" * 32,
+        )
+        assert_card(self, view)
+        blocks = text_blocks(view)
+        self.assertIn("## " + r"\*" * 299 + "…", card_text(view))
+        self.assertIn(r"\*" * 799 + "…", blocks)
+        self.assertIn("閱讀完整內容", card_text(view))
+        self.assertIn("＋92 個", card_text(view))
+        self.assertNotIn("*" * 100, card_text(view))
+
+    async def test_issue_empty_body_and_short_preview(self):
+        for body in (None, "", " \n "):
+            with self.subTest(body=body):
+                view = issue_view("owner/repo", issue(body=body, labels=[]))
+                assert_card(self, view)
+                self.assertIn("這則 Issue 沒有提供內文。", card_text(view))
+                self.assertNotIn("閱讀完整內容", card_text(view))
+        body = "/todo add\n" + "x" * 790
+        view = issue_view("owner/repo", issue(body=body, labels=[{"name": "bug"}]))
+        self.assertIn(body, text_blocks(view))
+        self.assertNotIn("閱讀完整內容", card_text(view))
+        self.assertIn("**bug**", card_text(view))
 
 
 class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
